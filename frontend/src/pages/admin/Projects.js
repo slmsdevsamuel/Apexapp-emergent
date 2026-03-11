@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { projectsAPI, clientsAPI } from '@/utils/api';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
-import { Plus, FolderKanban } from 'lucide-react';
+import { Plus, FolderKanban, Trash2 } from 'lucide-react';
 
 const AdminProjects = () => {
   const [projects, setProjects] = useState([]);
@@ -47,6 +47,20 @@ const AdminProjects = () => {
       loadData();
     } catch (error) {
       toast.error('Erro ao criar projeto');
+    }
+  };
+
+  const handleDelete = async (projectId, projectTitle) => {
+    if (!window.confirm(`Tem certeza que deseja deletar o projeto "${projectTitle}"? Todas as fases e arquivos serão removidos.`)) {
+      return;
+    }
+
+    try {
+      await projectsAPI.delete(projectId);
+      toast.success('Projeto deletado com sucesso!');
+      loadData();
+    } catch (error) {
+      toast.error('Erro ao deletar projeto');
     }
   };
 
@@ -99,19 +113,33 @@ const AdminProjects = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {projects.map((project) => (
-              <Link key={project.project_id} to={`/admin/projects/${project.project_id}`} data-testid={`project-${project.project_id}`}>
-                <Card className="p-6 hover:shadow-lg transition-shadow cursor-pointer">
-                  <div className="flex items-start gap-3">
-                    <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                      <FolderKanban className="w-6 h-6 text-blue-600" />
+              <div key={project.project_id} className="relative group" data-testid={`project-${project.project_id}`}>
+                <Link to={`/admin/projects/${project.project_id}`}>
+                  <Card className="p-6 hover:shadow-lg transition-shadow cursor-pointer">
+                    <div className="flex items-start gap-3">
+                      <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                        <FolderKanban className="w-6 h-6 text-blue-600" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-lg mb-1">{project.title}</h3>
+                        <p className="text-sm text-slate-600">Início: {new Date(project.start_date).toLocaleDateString('pt-BR')}</p>
+                      </div>
                     </div>
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-lg mb-1">{project.title}</h3>
-                      <p className="text-sm text-slate-600">Início: {new Date(project.start_date).toLocaleDateString('pt-BR')}</p>
-                    </div>
-                  </div>
-                </Card>
-              </Link>
+                  </Card>
+                </Link>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleDelete(project.project_id, project.title);
+                  }}
+                  className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity bg-white text-red-600 hover:text-red-700 hover:bg-red-50"
+                  data-testid={`delete-project-${project.project_id}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </div>
             ))}
           </div>
         )}

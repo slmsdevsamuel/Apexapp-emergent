@@ -53,6 +53,7 @@ export const projectsAPI = {
   getAll: () => api.get('/projects'),
   create: (data) => api.post('/projects', data),
   getById: (id) => api.get(`/projects/${id}`),
+  delete: (id) => api.delete(`/projects/${id}`),
   importTemplate: (id) => api.post(`/projects/${id}/import-template`),
   getPhases: (id) => api.get(`/projects/${id}/phases`),
   createPhase: (id, data) => api.post(`/projects/${id}/phases`, data),
@@ -62,6 +63,13 @@ export const projectsAPI = {
     formData.append('file', file);
     return api.post(`/projects/${id}/files`, formData);
   },
+};
+
+// Project Template
+export const templateAPI = {
+  get: () => api.get('/project-template'),
+  update: (phases) => api.put('/project-template', phases),
+  reset: () => api.post('/project-template/reset'),
 };
 
 // Phases

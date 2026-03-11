@@ -8,6 +8,7 @@ import {
   Ticket,
   LogOut,
   Building2,
+  Settings,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -17,6 +18,7 @@ const menuItems = [
   { path: '/admin/clients', icon: Users, label: 'Clientes' },
   { path: '/admin/projects', icon: FolderKanban, label: 'Projetos' },
   { path: '/admin/tickets', icon: Ticket, label: 'Tickets' },
+  { path: '/admin/project-template', icon: Settings, label: 'Projeto Padrão' },
 ];
 
 export const AdminSidebar = () => {

@@ -600,12 +600,21 @@ async def import_project_template(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
+    # Get template from database
+    template = await db.project_template.find_one({"template_id": "default_template"}, {"_id": 0})
+    
+    if not template:
+        # Use default if not found
+        template_phases = DEFAULT_PROJECT_PHASES
+    else:
+        template_phases = template["phases"]
+    
     # Delete existing phases
     await db.phases.delete_many({"project_id": project_id})
     
     # Create phases from template
     phases_created = []
-    for idx, phase_template in enumerate(DEFAULT_PROJECT_PHASES):
+    for idx, phase_template in enumerate(template_phases):
         phase = Phase(
             phase_id=f"phase_{uuid.uuid4().hex[:12]}",
             project_id=project_id,
@@ -639,6 +648,104 @@ async def get_project(project_id: str, user: User = Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="Access denied")
     
     return Project(**project)
+
+@api_router.delete("/projects/{project_id}")
+async def delete_project(project_id: str, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Delete project
+    await db.projects.delete_one({"project_id": project_id})
+    
+    # Delete related data
+    await db.phases.delete_many({"project_id": project_id})
+    await db.files.delete_many({"project_id": project_id})
+    
+    # Notify client
+    await create_notification(
+        user_id=project["client_id"],
+        title="Projeto Removido",
+        message=f"O projeto '{project['title']}' foi removido."
+    )
+    
+    return {"message": "Project deleted successfully"}
+
+# ===== PROJECT TEMPLATE ROUTES =====
+
+@api_router.get("/project-template")
+async def get_project_template(user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Try to get template from database
+    template = await db.project_template.find_one({}, {"_id": 0})
+    
+    if not template:
+        # Initialize with default template
+        template = {
+            "template_id": "default_template",
+            "name": "Projeto Padrão de Farmácia",
+            "phases": DEFAULT_PROJECT_PHASES,
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc)
+        }
+        await db.project_template.insert_one(template)
+    
+    return template
+
+@api_router.put("/project-template")
+async def update_project_template(
+    phases: List[dict],
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Validate phases
+    for phase in phases:
+        if not all(k in phase for k in ["name", "description", "estimated_days", "status"]):
+            raise HTTPException(status_code=400, detail="Invalid phase format")
+    
+    # Update or create template
+    template = {
+        "template_id": "default_template",
+        "name": "Projeto Padrão de Farmácia",
+        "phases": phases,
+        "updated_at": datetime.now(timezone.utc)
+    }
+    
+    await db.project_template.update_one(
+        {"template_id": "default_template"},
+        {"$set": template},
+        upsert=True
+    )
+    
+    return {"message": "Template atualizado com sucesso", "phases_count": len(phases)}
+
+@api_router.post("/project-template/reset")
+async def reset_project_template(user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Reset to default
+    template = {
+        "template_id": "default_template",
+        "name": "Projeto Padrão de Farmácia",
+        "phases": DEFAULT_PROJECT_PHASES,
+        "updated_at": datetime.now(timezone.utc)
+    }
+    
+    await db.project_template.update_one(
+        {"template_id": "default_template"},
+        {"$set": template},
+        upsert=True
+    )
+    
+    return {"message": "Template resetado para padrão", "phases_count": len(DEFAULT_PROJECT_PHASES)}
 
 # ===== PHASE ROUTES =====
 

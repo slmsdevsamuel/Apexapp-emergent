@@ -11,6 +11,7 @@ import AdminDashboard from '@/pages/admin/Dashboard';
 import AdminClients from '@/pages/admin/Clients';
 import AdminProjects from '@/pages/admin/Projects';
 import AdminProjectDetail from '@/pages/admin/ProjectDetail';
+import AdminProjectTemplate from '@/pages/admin/ProjectTemplate';
 import AdminTickets from '@/pages/admin/Tickets';
 
 // Client Pages
@@ -67,6 +68,14 @@ function AppRouter() {
         element={
           <ProtectedRoute requiredRole="admin">
             <AdminProjectDetail />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/project-template"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminProjectTemplate />
           </ProtectedRoute>
         }
       />
