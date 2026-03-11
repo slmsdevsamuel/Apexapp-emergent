@@ -1,51 +1,138 @@
-import { useEffect } from "react";
-import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AuthProvider } from '@/contexts/AuthContext';
+import { AuthCallback } from '@/components/auth/AuthCallback';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { Toaster } from '@/components/ui/sonner';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+// Admin Pages
+import AdminLogin from '@/pages/admin/Login';
+import AdminDashboard from '@/pages/admin/Dashboard';
+import AdminClients from '@/pages/admin/Clients';
+import AdminProjects from '@/pages/admin/Projects';
+import AdminProjectDetail from '@/pages/admin/ProjectDetail';
+import AdminTickets from '@/pages/admin/Tickets';
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
+// Client Pages
+import ClientLogin from '@/pages/client/Login';
+import ClientOnboarding from '@/pages/client/Onboarding';
+import ClientDashboard from '@/pages/client/Dashboard';
+import ClientFiles from '@/pages/client/Files';
+import ClientSupport from '@/pages/client/Support';
+import ClientNotifications from '@/pages/client/Notifications';
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+function AppRouter() {
+  const location = useLocation();
+  
+  // CRITICAL: Check URL fragment (not query params) for session_id
+  // This synchronous check prevents race conditions by processing new session_id
+  // FIRST before checking existing session_token
+  if (location.hash?.includes('session_id=')) {
+    return <AuthCallback />;
+  }
 
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
+    <Routes>
+      {/* Root redirect */}
+      <Route path="/" element={<Navigate to="/client/login" replace />} />
+
+      {/* Admin Routes */}
+      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/clients"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminClients />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/projects"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminProjects />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/projects/:projectId"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminProjectDetail />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/tickets"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminTickets />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Client Routes */}
+      <Route path="/client/login" element={<ClientLogin />} />
+      <Route
+        path="/client/onboarding"
+        element={
+          <ProtectedRoute requiredRole="client">
+            <ClientOnboarding />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/client"
+        element={
+          <ProtectedRoute requiredRole="client">
+            <ClientDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/client/files"
+        element={
+          <ProtectedRoute requiredRole="client">
+            <ClientFiles />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/client/support"
+        element={
+          <ProtectedRoute requiredRole="client">
+            <ClientSupport />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/client/notifications"
+        element={
+          <ProtectedRoute requiredRole="client">
+            <ClientNotifications />
+          </ProtectedRoute>
+        }
+      />
+    </Routes>
   );
-};
+}
 
 function App() {
   return (
     <div className="App">
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
+        <AuthProvider>
+          <AppRouter />
+          <Toaster position="top-right" />
+        </AuthProvider>
       </BrowserRouter>
     </div>
   );

@@ -1,0 +1,96 @@
+import axios from 'axios';
+
+const API_URL = process.env.REACT_APP_BACKEND_URL + '/api';
+
+const api = axios.create({
+  baseURL: API_URL,
+  withCredentials: true,
+});
+
+// Add token to requests
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Auth
+export const authAPI = {
+  login: (email, password) => api.post('/auth/login', { email, password }),
+  register: (data) => api.post('/auth/register', data),
+  me: () => api.get('/auth/me'),
+  createSession: (sessionId) => api.post('/auth/session', { session_id: sessionId }),
+  logout: () => api.post('/auth/logout'),
+};
+
+// Client Profile
+export const profileAPI = {
+  create: (data) => api.post('/client-profile', data),
+  getMe: () => api.get('/client-profile/me'),
+  uploadLogo: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/client-profile/logo', formData);
+  },
+};
+
+// Clients (Admin)
+export const clientsAPI = {
+  getAll: () => api.get('/clients'),
+  create: (data) => api.post('/clients', data),
+  getById: (id) => api.get(`/clients/${id}`),
+};
+
+// Projects
+export const projectsAPI = {
+  getAll: () => api.get('/projects'),
+  create: (data) => api.post('/projects', data),
+  getById: (id) => api.get(`/projects/${id}`),
+  getPhases: (id) => api.get(`/projects/${id}/phases`),
+  createPhase: (id, data) => api.post(`/projects/${id}/phases`, data),
+  getFiles: (id) => api.get(`/projects/${id}/files`),
+  uploadFile: (id, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post(`/projects/${id}/files`, formData);
+  },
+};
+
+// Phases
+export const phasesAPI = {
+  update: (id, data) => api.put(`/phases/${id}`, data),
+  reorder: (orders) => api.post('/phases/reorder', orders),
+  delete: (id) => api.delete(`/phases/${id}`),
+};
+
+// Tickets
+export const ticketsAPI = {
+  getAll: () => api.get('/tickets'),
+  create: (data, file) => {
+    const formData = new FormData();
+    Object.keys(data).forEach(key => {
+      formData.append(key, data[key]);
+    });
+    if (file) {
+      formData.append('file', file);
+    }
+    return api.post('/tickets', formData);
+  },
+  getById: (id) => api.get(`/tickets/${id}`),
+  respond: (id, data) => api.post(`/tickets/${id}/respond`, data),
+};
+
+// Notifications
+export const notificationsAPI = {
+  getAll: () => api.get('/notifications'),
+  markRead: (id) => api.post(`/notifications/${id}/read`),
+};
+
+// Stats
+export const statsAPI = {
+  getAdminStats: () => api.get('/stats/admin'),
+};
+
+export default api;

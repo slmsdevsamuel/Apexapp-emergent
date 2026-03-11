@@ -1,15 +1,20 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Response, Cookie, Form
+from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+from passlib.context import CryptContext
+import jwt
+import httpx
+from twilio.rest import Client as TwilioClient
+import shutil
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,54 +24,814 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Password hashing
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# Create a router with the /api prefix
+# JWT configuration
+JWT_SECRET = os.getenv("JWT_SECRET", "your-secret-key-change-in-production")
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRATION_DAYS = 7
+
+# Twilio configuration
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
+TWILIO_WHATSAPP_FROM = os.getenv("TWILIO_WHATSAPP_FROM", "whatsapp:+14155238886")
+
+twilio_client = None
+if TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN:
+    twilio_client = TwilioClient(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
+
+# File storage
+UPLOAD_DIR = ROOT_DIR / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+# Create the main app
+app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
+# ===== MODELS =====
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+class User(BaseModel):
+    user_id: str
+    email: EmailStr
+    name: str
+    role: str  # "admin" or "client"
+    status: str = "active"  # "active" or "inactive"
+    picture: Optional[str] = None
+    created_at: datetime
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+    name: str
+    role: str = "client"
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class ClientProfile(BaseModel):
+    user_id: str
+    pharmacy_name: str
+    address: str
+    whatsapp: str
+    description: str
+    logo_url: Optional[str] = None
+    completed_onboarding: bool = True
+    created_at: datetime
+
+class ClientProfileCreate(BaseModel):
+    pharmacy_name: str
+    address: str
+    whatsapp: str
+    description: str
+
+class Project(BaseModel):
+    project_id: str
+    client_id: str
+    title: str
+    start_date: datetime
+    created_at: datetime
+
+class ProjectCreate(BaseModel):
+    client_id: str
+    title: str
+    start_date: Optional[datetime] = None
+
+class Phase(BaseModel):
+    phase_id: str
+    project_id: str
+    order: int
+    name: str
+    description: str
+    estimated_days: int
+    status: str  # "pending", "in_progress", "completed"
+    created_at: datetime
+
+class PhaseCreate(BaseModel):
+    name: str
+    description: str
+    estimated_days: int
+    status: str = "pending"
+
+class PhaseUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    estimated_days: Optional[int] = None
+    status: Optional[str] = None
+    order: Optional[int] = None
+
+class FileDocument(BaseModel):
+    file_id: str
+    project_id: str
+    filename: str
+    file_path: str
+    file_size: int
+    uploaded_at: datetime
+
+class Ticket(BaseModel):
+    ticket_id: str
+    client_id: str
+    ticket_type: str  # "duvida", "reclamacao", "elogio"
+    priority: str  # "urgente", "nao_urgente"
+    subject: str
+    description: str
+    attachment_url: Optional[str] = None
+    status: str = "aberto"  # "aberto", "em_atendimento", "fechado"
+    admin_response: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+class TicketCreate(BaseModel):
+    ticket_type: str
+    priority: str
+    subject: str
+    description: str
+
+class TicketResponse(BaseModel):
+    admin_response: str
+    status: Optional[str] = "fechado"
+
+class Notification(BaseModel):
+    notification_id: str
+    user_id: str
+    title: str
+    message: str
+    read: bool = False
+    created_at: datetime
+
+class UserSession(BaseModel):
+    user_id: str
+    session_token: str
+    expires_at: datetime
+    created_at: datetime
+
+# ===== HELPER FUNCTIONS =====
+
+def hash_password(password: str) -> str:
+    return pwd_context.hash(password)
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def create_jwt_token(user_id: str) -> str:
+    payload = {
+        "user_id": user_id,
+        "exp": datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRATION_DAYS)
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+def decode_jwt_token(token: str) -> Optional[str]:
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        return payload.get("user_id")
+    except jwt.ExpiredSignatureError:
+        return None
+    except jwt.InvalidTokenError:
+        return None
+
+async def get_current_user(authorization: Optional[str] = None, session_token: Optional[str] = Cookie(None)) -> User:
+    token = None
     
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
+    # Try session_token from cookie first
+    if session_token:
+        session_doc = await db.user_sessions.find_one({"session_token": session_token}, {"_id": 0})
+        if session_doc:
+            expires_at = session_doc["expires_at"]
+            if isinstance(expires_at, str):
+                expires_at = datetime.fromisoformat(expires_at)
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            
+            if expires_at > datetime.now(timezone.utc):
+                user_doc = await db.users.find_one({"user_id": session_doc["user_id"]}, {"_id": 0})
+                if user_doc:
+                    return User(**user_doc)
     
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
+    # Fallback to Authorization header
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.replace("Bearer ", "")
+        user_id = decode_jwt_token(token)
+        if user_id:
+            user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+            if user_doc:
+                return User(**user_doc)
     
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+    raise HTTPException(status_code=401, detail="Not authenticated")
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+async def send_whatsapp_notification(phone_number: str, message: str):
+    if not twilio_client:
+        logging.warning("Twilio not configured, skipping WhatsApp notification")
+        return
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+    try:
+        # Ensure phone number has whatsapp: prefix
+        if not phone_number.startswith("whatsapp:"):
+            phone_number = f"whatsapp:{phone_number}"
+        
+        message = twilio_client.messages.create(
+            body=message,
+            from_=TWILIO_WHATSAPP_FROM,
+            to=phone_number
+        )
+        logging.info(f"WhatsApp notification sent: {message.sid}")
+    except Exception as e:
+        logging.error(f"Failed to send WhatsApp: {str(e)}")
 
-# Include the router in the main app
+async def create_notification(user_id: str, title: str, message: str):
+    notification = Notification(
+        notification_id=f"notif_{uuid.uuid4().hex[:12]}",
+        user_id=user_id,
+        title=title,
+        message=message,
+        created_at=datetime.now(timezone.utc)
+    )
+    await db.notifications.insert_one(notification.model_dump())
+
+# ===== AUTH ROUTES =====
+
+@api_router.post("/auth/register")
+async def register(user_data: UserCreate):
+    # Check if user exists
+    existing = await db.users.find_one({"email": user_data.email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    user = User(
+        user_id=f"user_{uuid.uuid4().hex[:12]}",
+        email=user_data.email,
+        name=user_data.name,
+        role=user_data.role,
+        status="active",
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    user_doc = user.model_dump()
+    user_doc["password_hash"] = hash_password(user_data.password)
+    
+    await db.users.insert_one(user_doc)
+    
+    token = create_jwt_token(user.user_id)
+    return {"user": user, "token": token}
+
+@api_router.post("/auth/login")
+async def login(credentials: UserLogin):
+    user_doc = await db.users.find_one({"email": credentials.email})
+    if not user_doc:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if not verify_password(credentials.password, user_doc.get("password_hash", "")):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    user_doc.pop("password_hash", None)
+    user_doc.pop("_id", None)
+    user = User(**user_doc)
+    
+    token = create_jwt_token(user.user_id)
+    return {"user": user, "token": token}
+
+@api_router.post("/auth/session")
+async def create_session(session_id: str, response: Response):
+    """Exchange session_id from Emergent Auth for user data"""
+    async with httpx.AsyncClient() as client:
+        try:
+            resp = await client.get(
+                "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+                headers={"X-Session-ID": session_id},
+                timeout=10.0
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Failed to exchange session: {str(e)}")
+    
+    # Check if user exists, otherwise create
+    user_doc = await db.users.find_one({"email": data["email"]}, {"_id": 0})
+    
+    if not user_doc:
+        user = User(
+            user_id=f"user_{uuid.uuid4().hex[:12]}",
+            email=data["email"],
+            name=data["name"],
+            role="client",  # Default to client for OAuth
+            status="active",
+            picture=data.get("picture"),
+            created_at=datetime.now(timezone.utc)
+        )
+        await db.users.insert_one(user.model_dump())
+    else:
+        user = User(**user_doc)
+        # Update picture if changed
+        if data.get("picture") != user.picture:
+            await db.users.update_one(
+                {"user_id": user.user_id},
+                {"$set": {"picture": data.get("picture")}}
+            )
+    
+    # Create session
+    session = UserSession(
+        user_id=user.user_id,
+        session_token=data["session_token"],
+        expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+        created_at=datetime.now(timezone.utc)
+    )
+    await db.user_sessions.insert_one(session.model_dump())
+    
+    # Set cookie
+    response.set_cookie(
+        key="session_token",
+        value=data["session_token"],
+        httponly=True,
+        secure=True,
+        samesite="none",
+        path="/",
+        max_age=7 * 24 * 60 * 60
+    )
+    
+    return {"user": user}
+
+@api_router.get("/auth/me")
+async def get_me(user: User = Depends(get_current_user)):
+    return user
+
+@api_router.post("/auth/logout")
+async def logout(response: Response, session_token: Optional[str] = Cookie(None)):
+    if session_token:
+        await db.user_sessions.delete_one({"session_token": session_token})
+    
+    response.delete_cookie(key="session_token", path="/")
+    return {"message": "Logged out"}
+
+# ===== CLIENT PROFILE ROUTES =====
+
+@api_router.post("/client-profile")
+async def create_client_profile(
+    profile_data: ClientProfileCreate,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "client":
+        raise HTTPException(status_code=403, detail="Only clients can create profiles")
+    
+    # Check if profile already exists
+    existing = await db.client_profiles.find_one({"user_id": user.user_id})
+    if existing:
+        raise HTTPException(status_code=400, detail="Profile already exists")
+    
+    profile = ClientProfile(
+        user_id=user.user_id,
+        pharmacy_name=profile_data.pharmacy_name,
+        address=profile_data.address,
+        whatsapp=profile_data.whatsapp,
+        description=profile_data.description,
+        completed_onboarding=True,
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    await db.client_profiles.insert_one(profile.model_dump())
+    return profile
+
+@api_router.get("/client-profile/me")
+async def get_my_profile(user: User = Depends(get_current_user)):
+    profile = await db.client_profiles.find_one({"user_id": user.user_id}, {"_id": 0})
+    if not profile:
+        return None
+    return ClientProfile(**profile)
+
+@api_router.post("/client-profile/logo")
+async def upload_logo(
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user)
+):
+    if user.role != "client":
+        raise HTTPException(status_code=403, detail="Only clients can upload logos")
+    
+    # Save file
+    file_ext = Path(file.filename).suffix
+    filename = f"logo_{user.user_id}{file_ext}"
+    file_path = UPLOAD_DIR / filename
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    # Update profile
+    await db.client_profiles.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"logo_url": f"/api/files/download/{filename}"}}
+    )
+    
+    return {"logo_url": f"/api/files/download/{filename}"}
+
+# ===== CLIENT MANAGEMENT (ADMIN) =====
+
+@api_router.get("/clients")
+async def get_clients(user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    users = await db.users.find({"role": "client"}, {"_id": 0, "password_hash": 0}).to_list(1000)
+    return users
+
+@api_router.post("/clients")
+async def create_client(
+    client_data: UserCreate,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Check if exists
+    existing = await db.users.find_one({"email": client_data.email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    new_user = User(
+        user_id=f"user_{uuid.uuid4().hex[:12]}",
+        email=client_data.email,
+        name=client_data.name,
+        role="client",
+        status="active",
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    user_doc = new_user.model_dump()
+    user_doc["password_hash"] = hash_password(client_data.password)
+    
+    await db.users.insert_one(user_doc)
+    return new_user
+
+@api_router.get("/clients/{client_id}")
+async def get_client(client_id: str, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    client_doc = await db.users.find_one({"user_id": client_id}, {"_id": 0, "password_hash": 0})
+    if not client_doc:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    profile = await db.client_profiles.find_one({"user_id": client_id}, {"_id": 0})
+    
+    return {
+        "user": User(**client_doc),
+        "profile": ClientProfile(**profile) if profile else None
+    }
+
+# ===== PROJECT ROUTES =====
+
+@api_router.get("/projects")
+async def get_projects(user: User = Depends(get_current_user)):
+    if user.role == "admin":
+        projects = await db.projects.find({}, {"_id": 0}).to_list(1000)
+    else:
+        projects = await db.projects.find({"client_id": user.user_id}, {"_id": 0}).to_list(1000)
+    return projects
+
+@api_router.post("/projects")
+async def create_project(
+    project_data: ProjectCreate,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    project = Project(
+        project_id=f"proj_{uuid.uuid4().hex[:12]}",
+        client_id=project_data.client_id,
+        title=project_data.title,
+        start_date=project_data.start_date or datetime.now(timezone.utc),
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    await db.projects.insert_one(project.model_dump())
+    
+    # Notify client
+    await create_notification(
+        user_id=project_data.client_id,
+        title="Novo Projeto Criado",
+        message=f"O projeto '{project.title}' foi criado."
+    )
+    
+    return project
+
+@api_router.get("/projects/{project_id}")
+async def get_project(project_id: str, user: User = Depends(get_current_user)):
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Check access
+    if user.role != "admin" and project["client_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    return Project(**project)
+
+# ===== PHASE ROUTES =====
+
+@api_router.get("/projects/{project_id}/phases")
+async def get_phases(project_id: str, user: User = Depends(get_current_user)):
+    # Check project access
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    if user.role != "admin" and project["client_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    phases = await db.phases.find({"project_id": project_id}, {"_id": 0}).sort("order", 1).to_list(1000)
+    return phases
+
+@api_router.post("/projects/{project_id}/phases")
+async def create_phase(
+    project_id: str,
+    phase_data: PhaseCreate,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Get max order
+    phases = await db.phases.find({"project_id": project_id}, {"_id": 0}).to_list(1000)
+    max_order = max([p["order"] for p in phases], default=-1)
+    
+    phase = Phase(
+        phase_id=f"phase_{uuid.uuid4().hex[:12]}",
+        project_id=project_id,
+        order=max_order + 1,
+        name=phase_data.name,
+        description=phase_data.description,
+        estimated_days=phase_data.estimated_days,
+        status=phase_data.status,
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    await db.phases.insert_one(phase.model_dump())
+    return phase
+
+@api_router.put("/phases/{phase_id}")
+async def update_phase(
+    phase_id: str,
+    phase_update: PhaseUpdate,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    phase = await db.phases.find_one({"phase_id": phase_id}, {"_id": 0})
+    if not phase:
+        raise HTTPException(status_code=404, detail="Phase not found")
+    
+    update_data = {k: v for k, v in phase_update.model_dump().items() if v is not None}
+    
+    if update_data:
+        await db.phases.update_one({"phase_id": phase_id}, {"$set": update_data})
+        
+        # Notify client if status changed
+        if "status" in update_data:
+            project = await db.projects.find_one({"project_id": phase["project_id"]}, {"_id": 0})
+            if project:
+                await create_notification(
+                    user_id=project["client_id"],
+                    title="Atualização de Fase",
+                    message=f"A fase '{phase['name']}' foi atualizada para '{update_data['status']}'."
+                )
+                
+                # Send WhatsApp
+                client_profile = await db.client_profiles.find_one({"user_id": project["client_id"]}, {"_id": 0})
+                if client_profile and client_profile.get("whatsapp"):
+                    await send_whatsapp_notification(
+                        client_profile["whatsapp"],
+                        f"Olá! A fase '{phase['name']}' do seu projeto foi atualizada para '{update_data['status']}'. Acesse o portal para mais detalhes."
+                    )
+    
+    updated_phase = await db.phases.find_one({"phase_id": phase_id}, {"_id": 0})
+    return Phase(**updated_phase)
+
+@api_router.post("/phases/reorder")
+async def reorder_phases(
+    phase_orders: List[dict],
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    for item in phase_orders:
+        await db.phases.update_one(
+            {"phase_id": item["phase_id"]},
+            {"$set": {"order": item["order"]}}
+        )
+    
+    return {"message": "Phases reordered"}
+
+@api_router.delete("/phases/{phase_id}")
+async def delete_phase(phase_id: str, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    result = await db.phases.delete_one({"phase_id": phase_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Phase not found")
+    
+    return {"message": "Phase deleted"}
+
+# ===== FILE ROUTES =====
+
+@api_router.post("/projects/{project_id}/files")
+async def upload_file(
+    project_id: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Save file
+    file_id = uuid.uuid4().hex[:12]
+    file_ext = Path(file.filename).suffix
+    safe_filename = f"{file_id}_{file.filename}"
+    file_path = UPLOAD_DIR / safe_filename
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    file_doc = FileDocument(
+        file_id=file_id,
+        project_id=project_id,
+        filename=file.filename,
+        file_path=str(file_path),
+        file_size=file_path.stat().st_size,
+        uploaded_at=datetime.now(timezone.utc)
+    )
+    
+    await db.files.insert_one(file_doc.model_dump())
+    
+    # Notify client
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if project:
+        await create_notification(
+            user_id=project["client_id"],
+            title="Novo Arquivo",
+            message=f"Um novo arquivo '{file.filename}' foi adicionado ao seu projeto."
+        )
+    
+    return file_doc
+
+@api_router.get("/projects/{project_id}/files")
+async def get_files(project_id: str, user: User = Depends(get_current_user)):
+    # Check access
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    if user.role != "admin" and project["client_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    files = await db.files.find({"project_id": project_id}, {"_id": 0}).to_list(1000)
+    return files
+
+@api_router.get("/files/download/{filename}")
+async def download_file(filename: str):
+    file_path = UPLOAD_DIR / filename
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    return FileResponse(file_path, filename=filename)
+
+# ===== TICKET ROUTES =====
+
+@api_router.post("/tickets")
+async def create_ticket(
+    subject: str = Form(...),
+    description: str = Form(...),
+    ticket_type: str = Form(...),
+    priority: str = Form(...),
+    file: Optional[UploadFile] = File(None),
+    user: User = Depends(get_current_user)
+):
+    if user.role != "client":
+        raise HTTPException(status_code=403, detail="Only clients can create tickets")
+    
+    attachment_url = None
+    if file:
+        file_id = uuid.uuid4().hex[:12]
+        file_ext = Path(file.filename).suffix
+        safe_filename = f"ticket_{file_id}{file_ext}"
+        file_path = UPLOAD_DIR / safe_filename
+        
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        
+        attachment_url = f"/api/files/download/{safe_filename}"
+    
+    ticket = Ticket(
+        ticket_id=f"ticket_{uuid.uuid4().hex[:12]}",
+        client_id=user.user_id,
+        ticket_type=ticket_type,
+        priority=priority,
+        subject=subject,
+        description=description,
+        attachment_url=attachment_url,
+        status="aberto",
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc)
+    )
+    
+    await db.tickets.insert_one(ticket.model_dump())
+    return ticket
+
+@api_router.get("/tickets")
+async def get_tickets(user: User = Depends(get_current_user)):
+    if user.role == "admin":
+        tickets = await db.tickets.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    else:
+        tickets = await db.tickets.find({"client_id": user.user_id}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    return tickets
+
+@api_router.get("/tickets/{ticket_id}")
+async def get_ticket(ticket_id: str, user: User = Depends(get_current_user)):
+    ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    
+    if user.role != "admin" and ticket["client_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    return Ticket(**ticket)
+
+@api_router.post("/tickets/{ticket_id}/respond")
+async def respond_ticket(
+    ticket_id: str,
+    response_data: TicketResponse,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    
+    await db.tickets.update_one(
+        {"ticket_id": ticket_id},
+        {"$set": {
+            "admin_response": response_data.admin_response,
+            "status": response_data.status or "fechado",
+            "updated_at": datetime.now(timezone.utc)
+        }}
+    )
+    
+    # Notify client
+    await create_notification(
+        user_id=ticket["client_id"],
+        title="Resposta do Suporte",
+        message=f"Seu ticket '{ticket['subject']}' recebeu uma resposta."
+    )
+    
+    # Send WhatsApp
+    client_profile = await db.client_profiles.find_one({"user_id": ticket["client_id"]}, {"_id": 0})
+    if client_profile and client_profile.get("whatsapp"):
+        await send_whatsapp_notification(
+            client_profile["whatsapp"],
+            f"Olá! Seu ticket '{ticket['subject']}' foi respondido. Acesse o portal para ver a resposta."
+        )
+    
+    updated_ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+    return Ticket(**updated_ticket)
+
+# ===== NOTIFICATION ROUTES =====
+
+@api_router.get("/notifications")
+async def get_notifications(user: User = Depends(get_current_user)):
+    notifications = await db.notifications.find(
+        {"user_id": user.user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    return notifications
+
+@api_router.post("/notifications/{notification_id}/read")
+async def mark_read(notification_id: str, user: User = Depends(get_current_user)):
+    await db.notifications.update_one(
+        {"notification_id": notification_id, "user_id": user.user_id},
+        {"$set": {"read": True}}
+    )
+    return {"message": "Marked as read"}
+
+# ===== STATS ROUTES =====
+
+@api_router.get("/stats/admin")
+async def get_admin_stats(user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    total_projects = await db.projects.count_documents({})
+    active_clients = await db.users.count_documents({"role": "client", "status": "active"})
+    open_tickets = await db.tickets.count_documents({"status": {"$in": ["aberto", "em_atendimento"]}})
+    
+    return {
+        "total_projects": total_projects,
+        "active_clients": active_clients,
+        "open_tickets": open_tickets
+    }
+
+# Include router
 app.include_router(api_router)
 
 app.add_middleware(
@@ -77,7 +842,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
