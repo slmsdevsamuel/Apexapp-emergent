@@ -58,7 +58,7 @@ const AdminDashboard = () => {
       title: 'Tickets Abertos',
       value: stats.open_tickets,
       icon: Ticket,
-      color: 'bg-amber-500',
+      color: 'bg-blue-500',
       testId: 'metric-tickets',
     },
   ];
@@ -159,12 +159,12 @@ const AdminDashboard = () => {
                     {urgentTickets.map((ticket) => (
                       <div
                         key={ticket.ticket_id}
-                        className="p-3 bg-amber-50 border border-amber-200 rounded-lg"
+                        className="p-3 bg-blue-50 border border-blue-200 rounded-lg"
                         data-testid={`ticket-${ticket.ticket_id}`}
                       >
                         <div className="flex items-start justify-between mb-1">
                           <p className="font-medium text-slate-900">{ticket.subject}</p>
-                          <span className="px-2 py-0.5 text-xs font-semibold bg-amber-500 text-white rounded-full">
+                          <span className="px-2 py-0.5 text-xs font-semibold bg-red-500 text-white rounded-full">
                             Urgente
                           </span>
                         </div>

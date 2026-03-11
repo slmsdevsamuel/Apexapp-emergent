@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ticketsAPI } from '@/utils/api';
 import { toast } from 'sonner';
-import { MessageSquare, Send } from 'lucide-react';
+import { MessageSquare, Send, Trash2 } from 'lucide-react';
 
 const AdminTickets = () => {
   const [tickets, setTickets] = useState([]);
@@ -75,6 +75,21 @@ const AdminTickets = () => {
     }
   };
 
+  const handleDelete = async (ticketId) => {
+    if (!window.confirm('Tem certeza que deseja deletar este ticket? Esta ação não pode ser desfeita.')) {
+      return;
+    }
+
+    try {
+      await ticketsAPI.delete(ticketId);
+      toast.success('Ticket deletado!');
+      setSelectedTicket(null);
+      loadTickets();
+    } catch (error) {
+      toast.error('Erro ao deletar ticket');
+    }
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AdminSidebar />
@@ -129,17 +144,27 @@ const AdminTickets = () => {
         <Dialog open={!!selectedTicket} onOpenChange={() => setSelectedTicket(null)}>
           <DialogContent className="max-w-3xl max-h-[80vh]">
             <DialogHeader>
-              <DialogTitle className="flex items-center justify-between">
+              <DialogTitle className="flex items-center justify-between pr-8">
                 <span>{selectedTicket?.subject}</span>
-                {selectedTicket?.status !== 'fechado' && (
+                <div className="flex gap-2">
+                  {selectedTicket?.status !== 'fechado' && (
+                    <Button
+                      onClick={() => handleResolve(selectedTicket.ticket_id)}
+                      size="sm"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      Resolver
+                    </Button>
+                  )}
                   <Button
-                    onClick={() => handleResolve(selectedTicket.ticket_id)}
+                    onClick={() => handleDelete(selectedTicket.ticket_id)}
                     size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700"
+                    variant="outline"
+                    className="text-red-600 hover:text-red-700 hover:bg-red-50"
                   >
-                    Resolver Ticket
+                    <Trash2 className="w-4 h-4" />
                   </Button>
-                )}
+                </div>
               </DialogTitle>
             </DialogHeader>
             

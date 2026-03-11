@@ -54,7 +54,7 @@ const ClientDashboard = () => {
 
   const getPhaseIcon = (status) => {
     if (status === 'completed') return <CheckCircle2 className="w-6 h-6 text-emerald-500" />;
-    if (status === 'in_progress') return <Clock className="w-6 h-6 text-amber-500" />;
+    if (status === 'in_progress') return <Clock className="w-6 h-6 text-blue-500" />;
     return <Circle className="w-6 h-6 text-slate-300" />;
   };
 
@@ -107,7 +107,7 @@ const ClientDashboard = () => {
               <Card data-testid="total-phases-card">
                 <CardContent className="p-6">
                   <p className="text-sm text-slate-600 mb-1">Total de Etapas</p>
-                  <p className="text-2xl font-bold text-amber-500">{phases.length}</p>
+                  <p className="text-2xl font-bold text-blue-500">{phases.length}</p>
                 </CardContent>
               </Card>
             </div>
@@ -142,7 +142,7 @@ const ClientDashboard = () => {
                               <h3 className="font-semibold text-lg text-slate-900">{phase.name}</h3>
                               <span className={`px-2 py-1 text-xs rounded-full font-semibold ${
                                 phase.status === 'completed' ? 'bg-emerald-100 text-emerald-700' :
-                                phase.status === 'in_progress' ? 'bg-amber-100 text-amber-700' :
+                                phase.status === 'in_progress' ? 'bg-blue-100 text-blue-700' :
                                 'bg-slate-100 text-slate-600'
                               }`}>
                                 {phase.status === 'completed' ? 'Concluído' :

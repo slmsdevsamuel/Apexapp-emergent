@@ -1158,6 +1158,27 @@ async def resolve_ticket(ticket_id: str, user: User = Depends(get_current_user))
     updated_ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
     return Ticket(**updated_ticket)
 
+@api_router.delete("/tickets/{ticket_id}")
+async def delete_ticket(ticket_id: str, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    
+    # Delete ticket
+    await db.tickets.delete_one({"ticket_id": ticket_id})
+    
+    # Notify client
+    await create_notification(
+        user_id=ticket["client_id"],
+        title="Ticket Removido",
+        message=f"O ticket '{ticket['subject']}' foi removido."
+    )
+    
+    return {"message": "Ticket deleted successfully"}
+
 # ===== NOTIFICATION ROUTES =====
 
 @api_router.get("/notifications")

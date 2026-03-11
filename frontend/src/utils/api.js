@@ -96,6 +96,7 @@ export const ticketsAPI = {
   getById: (id) => api.get(`/tickets/${id}`),
   respond: (id, data) => api.post(`/tickets/${id}/respond`, data),
   resolve: (id) => api.post(`/tickets/${id}/resolve`),
+  delete: (id) => api.delete(`/tickets/${id}`),
 };
 
 // Admins

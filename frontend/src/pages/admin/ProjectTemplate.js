@@ -228,7 +228,7 @@ const AdminProjectTemplate = () => {
           <Card>
             <CardContent className="p-6">
               <p className="text-sm text-slate-600 mb-1">Duração Estimada</p>
-              <p className="text-3xl font-bold text-amber-600">~{Math.ceil(totalDays / 30)} meses</p>
+              <p className="text-3xl font-bold text-blue-600">~{Math.ceil(totalDays / 30)} meses</p>
             </CardContent>
           </Card>
           <Card>
