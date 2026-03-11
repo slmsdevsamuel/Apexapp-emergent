@@ -1,0 +1,147 @@
+{
+  "identity": {
+    "name": "Grupo Apex Pharma",
+    "persona": "E1 - The Medical Industrial Architect",
+    "vibe": "Clinical Precision meets Structural Integrity. Trustworthy, Clean, Professional.",
+    "emotional_tone": "Authority, Clarity, Hygiene, Progress.",
+    "theme_strategy": "Hybrid Professional",
+    "description": "A light-mode dominant interface for clarity and trust, anchored by a deep navy sidebar that conveys executive authority. Green is reserved strictly for 'Success' and 'Completion', never for decoration."
+  },
+  "typography": {
+    "primary_font": "Manrope",
+    "secondary_font": "Inter",
+    "usage": {
+      "headings": "Manrope",
+      "body": "Inter",
+      "ui_elements": "Inter",
+      "mono": "JetBrains Mono"
+    },
+    "scale": {
+      "h1": "text-4xl md:text-5xl font-bold tracking-tight text-slate-900",
+      "h2": "text-3xl font-semibold tracking-tight text-slate-900",
+      "h3": "text-xl font-semibold text-slate-800",
+      "body": "text-base leading-relaxed text-slate-600",
+      "caption": "text-sm text-slate-500",
+      "label": "text-xs font-bold uppercase tracking-wider text-slate-400"
+    }
+  },
+  "colors": {
+    "palette": {
+      "primary": {
+        "name": "Apex Navy",
+        "value": "#0F172A",
+        "usage": "Sidebar, Primary Buttons, Headings",
+        "tailwind": "bg-slate-900"
+      },
+      "secondary": {
+        "name": "Clinical White",
+        "value": "#FFFFFF",
+        "usage": "Card Backgrounds, Content Areas",
+        "tailwind": "bg-white"
+      },
+      "accent": {
+        "name": "Success Emerald",
+        "value": "#10B981",
+        "usage": "Progress Bars, Completed Status, Success Toasts",
+        "tailwind": "bg-emerald-500"
+      },
+      "warning": {
+        "name": "Construction Orange",
+        "value": "#F59E0B",
+        "usage": "Pending Actions, Alerts, 'In Progress' states",
+        "tailwind": "bg-amber-500"
+      },
+      "background": {
+        "name": "Sterile Grey",
+        "value": "#F8FAFC",
+        "usage": "App Background",
+        "tailwind": "bg-slate-50"
+      },
+      "border": {
+        "name": "Subtle Divide",
+        "value": "#E2E8F0",
+        "usage": "Dividers, Card Borders",
+        "tailwind": "border-slate-200"
+      }
+    },
+    "gradients": {
+      "active_phase": "bg-gradient-to-r from-blue-600 to-blue-500",
+      "sidebar_active": "bg-gradient-to-r from-white/10 to-transparent border-l-4 border-emerald-400"
+    }
+  },
+  "layout": {
+    "spacing_system": "Generous. Use p-6 or p-8 for cards. p-8 to p-12 for page containers.",
+    "radius": {
+      "default": "rounded-lg",
+      "cards": "rounded-xl",
+      "buttons": "rounded-md"
+    },
+    "grids": {
+      "dashboard_metrics": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6",
+      "timeline": "flex flex-col space-y-8 relative pl-8 border-l-2 border-slate-200"
+    }
+  },
+  "components": {
+    "sidebar": {
+      "style": "Fixed left, full height, bg-slate-900 text-white w-64 hidden md:flex flex-col z-50",
+      "item_style": "flex items-center gap-3 px-4 py-3 text-slate-400 hover:text-white hover:bg-white/5 transition-all rounded-r-full mr-4",
+      "active_item_style": "text-white bg-white/10 border-l-4 border-emerald-500 rounded-r-full mr-4"
+    },
+    "cards": {
+      "base": "bg-white border border-slate-200 shadow-sm hover:shadow-md transition-shadow duration-200",
+      "metric": "p-6 flex flex-col justify-between h-32"
+    },
+    "buttons": {
+      "primary": "bg-slate-900 hover:bg-slate-800 text-white shadow-sm font-medium px-6 py-2.5 rounded-md transition-all active:scale-95",
+      "secondary": "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium px-6 py-2.5 rounded-md transition-all",
+      "danger": "bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 font-medium px-6 py-2.5 rounded-md"
+    },
+    "inputs": {
+      "style": "bg-white border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 rounded-md px-4 py-2 text-slate-900 placeholder:text-slate-400"
+    },
+    "badges": {
+      "success": "bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full text-xs font-semibold",
+      "warning": "bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-full text-xs font-semibold",
+      "neutral": "bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-full text-xs font-semibold"
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": "backdrop-blur-md bg-white/80 border-b border-white/20",
+    "shadows": {
+      "soft": "0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03)",
+      "float": "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)"
+    },
+    "textures": {
+      "dot_pattern": "bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px]"
+    }
+  },
+  "image_urls": {
+    "logo_placeholder": "https://images.unsplash.com/photo-1631549916768-4119b2e5f926?auto=format&fit=crop&q=80&w=200&h=200",
+    "login_hero": "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&q=80&w=1920",
+    "dashboard_empty_state": "https://images.unsplash.com/photo-1581094794329-cd67bce35543?auto=format&fit=crop&q=80&w=800",
+    "construction_bg": "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&q=80&w=1920",
+    "pharmacy_interior": "https://images.unsplash.com/photo-1576602976047-174e57a47881?auto=format&fit=crop&q=80&w=1200",
+    "blueprint_texture": "https://images.unsplash.com/photo-1599700403969-f89bfa9961f7?auto=format&fit=crop&q=80&w=1200",
+    "avatar_placeholder": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=100&h=100"
+  },
+  "instructions_to_main_agent": [
+    "PHASE 1: Setup React Router with a clear separation between /admin and /client routes.",
+    "PHASE 2: Implement the 'Bento Grid' dashboard for the Admin overview.",
+    "PHASE 3: Build the Drag-and-Drop Project Manager using 'dnd-kit' or 'react-beautiful-dnd'. This is a core feature.",
+    "PHASE 4: Create the Client Timeline visualization. Use a vertical step layout with clear 'Active', 'Completed', and 'Pending' states.",
+    "PHASE 5: Integrate Recharts for the admin metrics (Projects Active, etc).",
+    "CRITICAL: Ensure the Sidebar is collapsible on mobile.",
+    "CRITICAL: Use the 'Manrope' font for all headings to give it that medical-industrial look.",
+    "CRITICAL: The 'Progress Bar' on the client dashboard must be prominent and chunky (h-4 or h-6) with a striped animation if possible.",
+    "NOTE: For the 'File Upload', use a dotted border dropzone style with a clear icon."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "Do not use gradients for backgrounds, keep it flat and clean.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Every interaction needs micro-animations - hover states, transitions.",
+    "Use 'sonner' for toasts.",
+    "Components MUST use named exports.",
+    "Pages MUST use default exports.",
+    "All interactive elements MUST include data-testid attribute."
+  ]
+}
