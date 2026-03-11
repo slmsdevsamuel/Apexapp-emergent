@@ -6,13 +6,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ticketsAPI } from '@/utils/api';
 import { toast } from 'sonner';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, Send } from 'lucide-react';
 
 const AdminTickets = () => {
   const [tickets, setTickets] = useState([]);
   const [selectedTicket, setSelectedTicket] = useState(null);
-  const [response, setResponse] = useState('');
+  const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     loadTickets();
@@ -29,15 +30,30 @@ const AdminTickets = () => {
     }
   };
 
-  const handleRespond = async () => {
+  const handleSendMessage = async () => {
+    if (!message.trim()) {
+      toast.error('Digite uma mensagem');
+      return;
+    }
+
+    setSending(true);
     try {
-      await ticketsAPI.respond(selectedTicket.ticket_id, { admin_response: response });
-      toast.success('Resposta enviada!');
-      setSelectedTicket(null);
-      setResponse('');
+      await ticketsAPI.respond(selectedTicket.ticket_id, {
+        message: message,
+        sender_role: 'admin',
+        sender_name: 'Administrador'
+      });
+      toast.success('Mensagem enviada!');
+      setMessage('');
+      
+      // Reload ticket
+      const updatedTicket = await ticketsAPI.getById(selectedTicket.ticket_id);
+      setSelectedTicket(updatedTicket.data);
       loadTickets();
     } catch (error) {
-      toast.error('Erro ao responder ticket');
+      toast.error('Erro ao enviar mensagem');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -51,7 +67,8 @@ const AdminTickets = () => {
       toast.success('Ticket resolvido!');
       loadTickets();
       if (selectedTicket?.ticket_id === ticketId) {
-        setSelectedTicket(null);
+        const updatedTicket = await ticketsAPI.getById(ticketId);
+        setSelectedTicket(updatedTicket.data);
       }
     } catch (error) {
       toast.error('Erro ao resolver ticket');
@@ -72,26 +89,35 @@ const AdminTickets = () => {
         ) : (
           <div className="grid gap-4">
             {tickets.map((ticket) => (
-              <Card key={ticket.ticket_id} className="p-6 cursor-pointer hover:shadow-md transition-shadow" onClick={() => setSelectedTicket(ticket)} data-testid={`ticket-${ticket.ticket_id}`}>
+              <Card 
+                key={ticket.ticket_id} 
+                className="p-6 cursor-pointer hover:shadow-md transition-shadow" 
+                onClick={() => setSelectedTicket(ticket)} 
+                data-testid={`ticket-${ticket.ticket_id}`}
+              >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <h3 className="font-semibold text-lg">{ticket.subject}</h3>
                       <span className={`px-2 py-0.5 text-xs rounded-full font-semibold ${
-                        ticket.priority === 'urgente' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700'
+                        ticket.priority === 'urgente' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'
                       }`}>
                         {ticket.priority}
                       </span>
                       <span className={`px-2 py-0.5 text-xs rounded-full font-semibold ${
                         ticket.status === 'aberto' ? 'bg-blue-100 text-blue-700' :
-                        ticket.status === 'em_atendimento' ? 'bg-amber-100 text-amber-700' :
+                        ticket.status === 'em_atendimento' ? 'bg-blue-100 text-blue-700' :
                         'bg-emerald-100 text-emerald-700'
                       }`}>
-                        {ticket.status}
+                        {ticket.status === 'aberto' ? 'Aberto' :
+                         ticket.status === 'em_atendimento' ? 'Em Atendimento' :
+                         'Fechado'}
                       </span>
                     </div>
                     <p className="text-slate-600 mb-2">{ticket.description}</p>
-                    <p className="text-sm text-slate-500">Tipo: {ticket.ticket_type}</p>
+                    <p className="text-sm text-slate-500">
+                      {ticket.messages?.length || 0} mensagem(ns) • Criado em {new Date(ticket.created_at).toLocaleDateString('pt-BR')}
+                    </p>
                   </div>
                   <MessageSquare className="w-5 h-5 text-slate-400" />
                 </div>
@@ -101,40 +127,95 @@ const AdminTickets = () => {
         )}
 
         <Dialog open={!!selectedTicket} onOpenChange={() => setSelectedTicket(null)}>
-          <DialogContent>
+          <DialogContent className="max-w-3xl max-h-[80vh]">
             <DialogHeader>
-              <DialogTitle>{selectedTicket?.subject}</DialogTitle>
+              <DialogTitle className="flex items-center justify-between">
+                <span>{selectedTicket?.subject}</span>
+                {selectedTicket?.status !== 'fechado' && (
+                  <Button
+                    onClick={() => handleResolve(selectedTicket.ticket_id)}
+                    size="sm"
+                    className="bg-emerald-600 hover:bg-emerald-700"
+                  >
+                    Resolver Ticket
+                  </Button>
+                )}
+              </DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 mt-4">
-              <div>
-                <p className="text-sm text-slate-600 mb-2"><strong>Descrição:</strong></p>
-                <p className="text-slate-900">{selectedTicket?.description}</p>
-              </div>
-              {selectedTicket?.admin_response && (
-                <div className="p-3 bg-emerald-50 rounded-lg">
-                  <p className="text-sm font-semibold text-emerald-900 mb-1">Sua Resposta:</p>
-                  <p className="text-sm text-emerald-800">{selectedTicket.admin_response}</p>
-                </div>
-              )}
-              {selectedTicket?.status !== 'fechado' && (
-                <>
-                  <div>
-                    <Textarea placeholder="Digite sua resposta..." value={response} onChange={(e) => setResponse(e.target.value)} rows={4} />
-                    <div className="flex gap-2 mt-3">
-                      <Button onClick={handleRespond} className="flex-1">Enviar Resposta</Button>
-                      <Button onClick={() => handleResolve(selectedTicket.ticket_id)} variant="outline" className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
-                        Resolver Ticket
-                      </Button>
-                    </div>
+            
+            {selectedTicket && (
+              <div className="space-y-4 mt-4">
+                {/* Original message */}
+                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                  <div className="flex items-start justify-between mb-2">
+                    <p className="text-sm font-semibold text-slate-900">Mensagem Inicial</p>
+                    <span className="text-xs text-slate-500">
+                      {new Date(selectedTicket.created_at).toLocaleString('pt-BR')}
+                    </span>
                   </div>
-                </>
-              )}
-              {selectedTicket?.status === 'fechado' && (
-                <div className="p-3 bg-emerald-50 rounded-lg text-center">
-                  <p className="text-sm font-semibold text-emerald-900">Ticket Resolvido</p>
+                  <p className="text-slate-700">{selectedTicket.description}</p>
+                  {selectedTicket.attachment_url && (
+                    <a 
+                      href={`${process.env.REACT_APP_BACKEND_URL}${selectedTicket.attachment_url}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-blue-600 hover:underline mt-2 inline-block"
+                    >
+                      Ver anexo
+                    </a>
+                  )}
                 </div>
-              )}
-            </div>
+
+                {/* Messages */}
+                <div className="max-h-96 overflow-y-auto space-y-3">
+                  {(selectedTicket.messages || []).map((msg, index) => (
+                    <div 
+                      key={index} 
+                      className={`p-4 rounded-lg ${
+                        msg.sender_role === 'admin' 
+                          ? 'bg-blue-50 border border-blue-200 ml-8' 
+                          : 'bg-emerald-50 border border-emerald-200 mr-8'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between mb-2">
+                        <p className="text-sm font-semibold">{msg.sender_name}</p>
+                        <span className="text-xs text-slate-500">
+                          {new Date(msg.created_at).toLocaleString('pt-BR')}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 whitespace-pre-wrap">{msg.message}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Send message */}
+                {selectedTicket.status !== 'fechado' && (
+                  <div className="border-t pt-4">
+                    <Textarea 
+                      placeholder="Digite sua mensagem..." 
+                      value={message} 
+                      onChange={(e) => setMessage(e.target.value)} 
+                      rows={3}
+                      className="mb-3"
+                    />
+                    <Button 
+                      onClick={handleSendMessage} 
+                      disabled={sending || !message.trim()}
+                      className="w-full bg-blue-600 hover:bg-blue-700"
+                    >
+                      <Send className="w-4 h-4 mr-2" />
+                      {sending ? 'Enviando...' : 'Enviar Mensagem'}
+                    </Button>
+                  </div>
+                )}
+
+                {selectedTicket.status === 'fechado' && (
+                  <div className="p-3 bg-emerald-50 rounded-lg text-center border border-emerald-200">
+                    <p className="text-sm font-semibold text-emerald-900">✓ Ticket Resolvido</p>
+                  </div>
+                )}
+              </div>
+            )}
           </DialogContent>
         </Dialog>
       </div>

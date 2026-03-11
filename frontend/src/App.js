@@ -13,6 +13,7 @@ import AdminProjects from '@/pages/admin/Projects';
 import AdminProjectDetail from '@/pages/admin/ProjectDetail';
 import AdminProjectTemplate from '@/pages/admin/ProjectTemplate';
 import AdminTickets from '@/pages/admin/Tickets';
+import AdminManageAdmins from '@/pages/admin/ManageAdmins';
 
 // Client Pages
 import ClientLogin from '@/pages/client/Login';
@@ -76,6 +77,14 @@ function AppRouter() {
         element={
           <ProtectedRoute requiredRole="admin">
             <AdminProjectTemplate />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/manage-admins"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <AdminManageAdmins />
           </ProtectedRoute>
         }
       />

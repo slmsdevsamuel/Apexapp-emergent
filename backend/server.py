@@ -138,9 +138,14 @@ class Ticket(BaseModel):
     description: str
     attachment_url: Optional[str] = None
     status: str = "aberto"  # "aberto", "em_atendimento", "fechado"
-    admin_response: Optional[str] = None
+    messages: List[dict] = []  # Array de mensagens
     created_at: datetime
     updated_at: datetime
+
+class TicketMessage(BaseModel):
+    message: str
+    sender_role: str  # "admin" or "client"
+    sender_name: str
 
 class TicketCreate(BaseModel):
     ticket_type: str
@@ -425,6 +430,62 @@ async def upload_logo(
     return {"logo_url": f"/api/files/download/{filename}"}
 
 # ===== CLIENT MANAGEMENT (ADMIN) =====
+
+@api_router.get("/admins")
+async def get_admins(user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    admins = await db.users.find({"role": "admin"}, {"_id": 0, "password_hash": 0}).to_list(1000)
+    return admins
+
+@api_router.post("/admins")
+async def create_admin(
+    admin_data: UserCreate,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Check if exists
+    existing = await db.users.find_one({"email": admin_data.email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    new_admin = User(
+        user_id=f"user_{uuid.uuid4().hex[:12]}",
+        email=admin_data.email,
+        name=admin_data.name,
+        role="admin",
+        status="active",
+        created_at=datetime.now(timezone.utc)
+    )
+    
+    user_doc = new_admin.model_dump()
+    user_doc["password_hash"] = hash_password(admin_data.password)
+    
+    await db.users.insert_one(user_doc)
+    return new_admin
+
+@api_router.delete("/admins/{admin_id}")
+async def delete_admin(admin_id: str, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Cannot delete yourself
+    if admin_id == user.user_id:
+        raise HTTPException(status_code=400, detail="Cannot delete yourself")
+    
+    # Check if admin exists
+    admin = await db.users.find_one({"user_id": admin_id, "role": "admin"})
+    if not admin:
+        raise HTTPException(status_code=404, detail="Admin not found")
+    
+    # Delete admin
+    await db.users.delete_one({"user_id": admin_id})
+    await db.user_sessions.delete_many({"user_id": admin_id})
+    
+    return {"message": "Admin deleted successfully"}
 
 @api_router.get("/clients")
 async def get_clients(user: User = Depends(get_current_user)):
@@ -1011,39 +1072,56 @@ async def get_ticket(ticket_id: str, user: User = Depends(get_current_user)):
 @api_router.post("/tickets/{ticket_id}/respond")
 async def respond_ticket(
     ticket_id: str,
-    response_data: TicketResponse,
+    response_data: TicketMessage,
     user: User = Depends(get_current_user)
 ):
-    if user.role != "admin":
-        raise HTTPException(status_code=403, detail="Admin only")
-    
     ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
     
+    # Check permission
+    if user.role != "admin" and ticket["client_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Add message to ticket
+    new_message = {
+        "message": response_data.message,
+        "sender_role": user.role,
+        "sender_name": user.name,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    # Get existing messages or initialize
+    messages = ticket.get("messages", [])
+    messages.append(new_message)
+    
+    # Update status if admin is responding
+    new_status = "em_atendimento" if user.role == "admin" and ticket["status"] == "aberto" else ticket["status"]
+    
     await db.tickets.update_one(
         {"ticket_id": ticket_id},
         {"$set": {
-            "admin_response": response_data.admin_response,
-            "status": "em_atendimento",  # Changed from auto-closing
+            "messages": messages,
+            "status": new_status,
             "updated_at": datetime.now(timezone.utc)
         }}
     )
     
-    # Notify client
-    await create_notification(
-        user_id=ticket["client_id"],
-        title="Resposta do Suporte",
-        message=f"Seu ticket '{ticket['subject']}' recebeu uma resposta."
-    )
-    
-    # Send WhatsApp
-    client_profile = await db.client_profiles.find_one({"user_id": ticket["client_id"]}, {"_id": 0})
-    if client_profile and client_profile.get("whatsapp"):
-        await send_whatsapp_notification(
-            client_profile["whatsapp"],
-            f"Olá! Seu ticket '{ticket['subject']}' foi respondido. Acesse o portal para ver a resposta."
+    # Notify the other party
+    if user.role == "admin":
+        await create_notification(
+            user_id=ticket["client_id"],
+            title="Nova Resposta no Ticket",
+            message=f"Você recebeu uma resposta no ticket '{ticket['subject']}'"
         )
+        
+        # Send WhatsApp
+        client_profile = await db.client_profiles.find_one({"user_id": ticket["client_id"]}, {"_id": 0})
+        if client_profile and client_profile.get("whatsapp"):
+            await send_whatsapp_notification(
+                client_profile["whatsapp"],
+                f"Olá! Você recebeu uma resposta no ticket '{ticket['subject']}'. Acesse o portal para ver."
+            )
     
     updated_ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
     return Ticket(**updated_ticket)

@@ -98,6 +98,13 @@ export const ticketsAPI = {
   resolve: (id) => api.post(`/tickets/${id}/resolve`),
 };
 
+// Admins
+export const adminsAPI = {
+  getAll: () => api.get('/admins'),
+  create: (data) => api.post('/admins', data),
+  delete: (id) => api.delete(`/admins/${id}`),
+};
+
 // Notifications
 export const notificationsAPI = {
   getAll: () => api.get('/notifications'),
