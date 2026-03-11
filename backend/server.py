@@ -478,7 +478,79 @@ async def get_client(client_id: str, user: User = Depends(get_current_user)):
         "profile": ClientProfile(**profile) if profile else None
     }
 
+@api_router.put("/clients/{client_id}")
+async def update_client(
+    client_id: str,
+    name: Optional[str] = None,
+    email: Optional[str] = None,
+    status: Optional[str] = None,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    update_data = {}
+    if name:
+        update_data["name"] = name
+    if email:
+        # Check if email already exists for another user
+        existing = await db.users.find_one({"email": email, "user_id": {"$ne": client_id}})
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already in use")
+        update_data["email"] = email
+    if status:
+        update_data["status"] = status
+    
+    if update_data:
+        await db.users.update_one({"user_id": client_id}, {"$set": update_data})
+    
+    updated_user = await db.users.find_one({"user_id": client_id}, {"_id": 0, "password_hash": 0})
+    return User(**updated_user)
+
+@api_router.delete("/clients/{client_id}")
+async def delete_client(client_id: str, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Delete user
+    result = await db.users.delete_one({"user_id": client_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Client not found")
+    
+    # Delete related data
+    await db.client_profiles.delete_many({"user_id": client_id})
+    await db.projects.delete_many({"client_id": client_id})
+    await db.tickets.delete_many({"client_id": client_id})
+    await db.notifications.delete_many({"user_id": client_id})
+    await db.user_sessions.delete_many({"user_id": client_id})
+    
+    return {"message": "Client deleted successfully"}
+
 # ===== PROJECT ROUTES =====
+
+# Default project template
+DEFAULT_PROJECT_PHASES = [
+    {"name": "Aguardando Visita Medição e Fotos", "description": "Agendamento e realização da visita técnica para medições e registro fotográfico", "estimated_days": 3, "status": "pending"},
+    {"name": "Desenvolvimento do Projeto", "description": "Criação do projeto arquitetônico e detalhamento técnico", "estimated_days": 7, "status": "pending"},
+    {"name": "Apresentação de Projetos", "description": "Apresentação do projeto final para aprovação do cliente", "estimated_days": 2, "status": "pending"},
+    {"name": "Orçamentos", "description": "Elaboração de orçamentos detalhados de materiais e mão de obra", "estimated_days": 5, "status": "pending"},
+    {"name": "Inicio da Obra", "description": "Início oficial da execução da obra", "estimated_days": 1, "status": "pending"},
+    {"name": "Demolição", "description": "Demolição de estruturas antigas e preparação do espaço", "estimated_days": 3, "status": "pending"},
+    {"name": "Alvenaria", "description": "Execução de paredes e estruturas de alvenaria", "estimated_days": 7, "status": "pending"},
+    {"name": "Elétrica", "description": "Instalação completa do sistema elétrico", "estimated_days": 5, "status": "pending"},
+    {"name": "Hidráulica", "description": "Instalação de encanamentos e sistema hidráulico", "estimated_days": 5, "status": "pending"},
+    {"name": "Ar-Condicionado", "description": "Instalação do sistema de climatização", "estimated_days": 4, "status": "pending"},
+    {"name": "Gesso", "description": "Aplicação de gesso e acabamentos de teto", "estimated_days": 5, "status": "pending"},
+    {"name": "Pintura", "description": "Pintura completa de paredes e tetos", "estimated_days": 7, "status": "pending"},
+    {"name": "Piso", "description": "Instalação de pisos e revestimentos", "estimated_days": 5, "status": "pending"},
+    {"name": "Marcenaria", "description": "Instalação de móveis planejados e marcenaria", "estimated_days": 10, "status": "pending"},
+    {"name": "Granito e Mármores", "description": "Instalação de bancadas e revestimentos em pedra", "estimated_days": 4, "status": "pending"},
+    {"name": "Forro e Iluminação", "description": "Instalação de forro e sistema de iluminação", "estimated_days": 6, "status": "pending"},
+    {"name": "Fachada", "description": "Execução da fachada e identificação externa", "estimated_days": 8, "status": "pending"},
+    {"name": "Comunicação Visual", "description": "Instalação de letreiros e sinalização", "estimated_days": 4, "status": "pending"},
+    {"name": "Limpeza Final", "description": "Limpeza completa e preparação para entrega", "estimated_days": 2, "status": "pending"},
+    {"name": "Entrega de Obra", "description": "Vistoria final e entrega oficial da obra", "estimated_days": 1, "status": "pending"},
+]
 
 @api_router.get("/projects")
 async def get_projects(user: User = Depends(get_current_user)):
@@ -514,6 +586,47 @@ async def create_project(
     )
     
     return project
+
+@api_router.post("/projects/{project_id}/import-template")
+async def import_project_template(
+    project_id: str,
+    user: User = Depends(get_current_user)
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Check if project exists
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Delete existing phases
+    await db.phases.delete_many({"project_id": project_id})
+    
+    # Create phases from template
+    phases_created = []
+    for idx, phase_template in enumerate(DEFAULT_PROJECT_PHASES):
+        phase = Phase(
+            phase_id=f"phase_{uuid.uuid4().hex[:12]}",
+            project_id=project_id,
+            order=idx,
+            name=phase_template["name"],
+            description=phase_template["description"],
+            estimated_days=phase_template["estimated_days"],
+            status=phase_template["status"],
+            created_at=datetime.now(timezone.utc)
+        )
+        await db.phases.insert_one(phase.model_dump())
+        phases_created.append(phase)
+    
+    # Notify client
+    await create_notification(
+        user_id=project["client_id"],
+        title="Fases do Projeto Importadas",
+        message=f"As fases do projeto '{project['title']}' foram importadas com sucesso."
+    )
+    
+    return {"message": f"{len(phases_created)} fases importadas com sucesso", "phases": phases_created}
 
 @api_router.get("/projects/{project_id}")
 async def get_project(project_id: str, user: User = Depends(get_current_user)):
@@ -776,7 +889,7 @@ async def respond_ticket(
         {"ticket_id": ticket_id},
         {"$set": {
             "admin_response": response_data.admin_response,
-            "status": response_data.status or "fechado",
+            "status": "em_atendimento",  # Changed from auto-closing
             "updated_at": datetime.now(timezone.utc)
         }}
     )
@@ -795,6 +908,38 @@ async def respond_ticket(
             client_profile["whatsapp"],
             f"Olá! Seu ticket '{ticket['subject']}' foi respondido. Acesse o portal para ver a resposta."
         )
+    
+    updated_ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+    return Ticket(**updated_ticket)
+
+@api_router.post("/tickets/{ticket_id}/resolve")
+async def resolve_ticket(ticket_id: str, user: User = Depends(get_current_user)):
+    ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    
+    # Check permission: admin can resolve any, client can only resolve their own
+    if user.role != "admin" and ticket["client_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    await db.tickets.update_one(
+        {"ticket_id": ticket_id},
+        {"$set": {
+            "status": "fechado",
+            "updated_at": datetime.now(timezone.utc)
+        }}
+    )
+    
+    # Notify the other party
+    if user.role == "admin":
+        await create_notification(
+            user_id=ticket["client_id"],
+            title="Ticket Resolvido",
+            message=f"Seu ticket '{ticket['subject']}' foi marcado como resolvido."
+        )
+    else:
+        # Client resolved it, no need to notify admin for now
+        pass
     
     updated_ticket = await db.tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
     return Ticket(**updated_ticket)

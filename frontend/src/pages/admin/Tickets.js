@@ -31,13 +31,30 @@ const AdminTickets = () => {
 
   const handleRespond = async () => {
     try {
-      await ticketsAPI.respond(selectedTicket.ticket_id, { admin_response: response, status: 'fechado' });
+      await ticketsAPI.respond(selectedTicket.ticket_id, { admin_response: response });
       toast.success('Resposta enviada!');
       setSelectedTicket(null);
       setResponse('');
       loadTickets();
     } catch (error) {
       toast.error('Erro ao responder ticket');
+    }
+  };
+
+  const handleResolve = async (ticketId) => {
+    if (!window.confirm('Marcar este ticket como resolvido?')) {
+      return;
+    }
+
+    try {
+      await ticketsAPI.resolve(ticketId);
+      toast.success('Ticket resolvido!');
+      loadTickets();
+      if (selectedTicket?.ticket_id === ticketId) {
+        setSelectedTicket(null);
+      }
+    } catch (error) {
+      toast.error('Erro ao resolver ticket');
     }
   };
 
@@ -100,9 +117,21 @@ const AdminTickets = () => {
                 </div>
               )}
               {selectedTicket?.status !== 'fechado' && (
-                <div>
-                  <Textarea placeholder="Digite sua resposta..." value={response} onChange={(e) => setResponse(e.target.value)} rows={4} />
-                  <Button onClick={handleRespond} className="mt-3 w-full">Enviar Resposta</Button>
+                <>
+                  <div>
+                    <Textarea placeholder="Digite sua resposta..." value={response} onChange={(e) => setResponse(e.target.value)} rows={4} />
+                    <div className="flex gap-2 mt-3">
+                      <Button onClick={handleRespond} className="flex-1">Enviar Resposta</Button>
+                      <Button onClick={() => handleResolve(selectedTicket.ticket_id)} variant="outline" className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
+                        Resolver Ticket
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
+              {selectedTicket?.status === 'fechado' && (
+                <div className="p-3 bg-emerald-50 rounded-lg text-center">
+                  <p className="text-sm font-semibold text-emerald-900">Ticket Resolvido</p>
                 </div>
               )}
             </div>

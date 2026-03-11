@@ -51,6 +51,20 @@ const ClientSupport = () => {
     }
   };
 
+  const handleResolve = async (ticketId) => {
+    if (!window.confirm('Marcar este ticket como resolvido?')) {
+      return;
+    }
+
+    try {
+      await ticketsAPI.resolve(ticketId);
+      toast.success('Ticket marcado como resolvido!');
+      loadTickets();
+    } catch (error) {
+      toast.error('Erro ao resolver ticket');
+    }
+  };
+
   return (
     <div className="flex min-h-screen bg-slate-50">
       <ClientSidebar />
@@ -136,15 +150,28 @@ const ClientSupport = () => {
                     <h3 className="font-semibold text-lg text-slate-900">{ticket.subject}</h3>
                     <p className="text-sm text-slate-600">{ticket.ticket_type} - {ticket.priority}</p>
                   </div>
-                  <span className={`px-3 py-1 text-xs rounded-full font-semibold ${
-                    ticket.status === 'aberto' ? 'bg-blue-100 text-blue-700' :
-                    ticket.status === 'em_atendimento' ? 'bg-amber-100 text-amber-700' :
-                    'bg-emerald-100 text-emerald-700'
-                  }`}>
-                    {ticket.status === 'aberto' ? 'Aberto' :
-                     ticket.status === 'em_atendimento' ? 'Em Atendimento' :
-                     'Fechado'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-3 py-1 text-xs rounded-full font-semibold ${
+                      ticket.status === 'aberto' ? 'bg-blue-100 text-blue-700' :
+                      ticket.status === 'em_atendimento' ? 'bg-amber-100 text-amber-700' :
+                      'bg-emerald-100 text-emerald-700'
+                    }`}>
+                      {ticket.status === 'aberto' ? 'Aberto' :
+                       ticket.status === 'em_atendimento' ? 'Em Atendimento' :
+                       'Fechado'}
+                    </span>
+                    {ticket.status !== 'fechado' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleResolve(ticket.ticket_id)}
+                        className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        data-testid={`resolve-ticket-${ticket.ticket_id}`}
+                      >
+                        Resolver
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 <p className="text-slate-700 mb-3">{ticket.description}</p>
                 {ticket.admin_response && (

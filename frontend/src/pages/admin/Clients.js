@@ -5,15 +5,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { clientsAPI } from '@/utils/api';
 import { toast } from 'sonner';
-import { Plus } from 'lucide-react';
+import { Plus, Edit, Trash2 } from 'lucide-react';
 
 const AdminClients = () => {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newClient, setNewClient] = useState({ name: '', email: '', password: '' });
+  const [editingClient, setEditingClient] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
 
   useEffect(() => {
     loadClients();
@@ -40,6 +43,37 @@ const AdminClients = () => {
       loadClients();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Erro ao criar cliente');
+    }
+  };
+
+  const handleEdit = async (e) => {
+    e.preventDefault();
+    try {
+      await clientsAPI.update(editingClient.user_id, {
+        name: editingClient.name,
+        email: editingClient.email,
+        status: editingClient.status
+      });
+      toast.success('Cliente atualizado com sucesso!');
+      setEditDialogOpen(false);
+      setEditingClient(null);
+      loadClients();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Erro ao atualizar cliente');
+    }
+  };
+
+  const handleDelete = async (clientId, clientName) => {
+    if (!window.confirm(`Tem certeza que deseja deletar o cliente "${clientName}"? Esta ação não pode ser desfeita e todos os dados relacionados serão removidos.`)) {
+      return;
+    }
+
+    try {
+      await clientsAPI.delete(clientId);
+      toast.success('Cliente deletado com sucesso!');
+      loadClients();
+    } catch (error) {
+      toast.error('Erro ao deletar cliente');
     }
   };
 
@@ -82,6 +116,40 @@ const AdminClients = () => {
           </Dialog>
         </div>
 
+        {/* Edit Dialog */}
+        <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Editar Cliente</DialogTitle>
+            </DialogHeader>
+            {editingClient && (
+              <form onSubmit={handleEdit} className="space-y-4 mt-4">
+                <div>
+                  <Label>Nome</Label>
+                  <Input value={editingClient.name} onChange={(e) => setEditingClient({...editingClient, name: e.target.value})} required />
+                </div>
+                <div>
+                  <Label>Email</Label>
+                  <Input type="email" value={editingClient.email} onChange={(e) => setEditingClient({...editingClient, email: e.target.value})} required />
+                </div>
+                <div>
+                  <Label>Status</Label>
+                  <Select value={editingClient.status} onValueChange={(value) => setEditingClient({...editingClient, status: value})}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">Ativo</SelectItem>
+                      <SelectItem value="inactive">Inativo</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="submit" className="w-full">Salvar Alterações</Button>
+              </form>
+            )}
+          </DialogContent>
+        </Dialog>
+
         {loading ? (
           <div className="text-center py-12">Carregando...</div>
         ) : (
@@ -93,8 +161,32 @@ const AdminClients = () => {
                     <h3 className="font-semibold text-lg">{client.name}</h3>
                     <p className="text-slate-600">{client.email}</p>
                     <span className={`inline-block px-2 py-1 text-xs rounded-full mt-2 ${client.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
-                      {client.status}
+                      {client.status === 'active' ? 'Ativo' : 'Inativo'}
                     </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingClient(client);
+                        setEditDialogOpen(true);
+                      }}
+                      data-testid={`edit-client-${client.user_id}`}
+                    >
+                      <Edit className="w-4 h-4 mr-2" />
+                      Editar
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDelete(client.user_id, client.name)}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                      data-testid={`delete-client-${client.user_id}`}
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Deletar
+                    </Button>
                   </div>
                 </div>
               </Card>

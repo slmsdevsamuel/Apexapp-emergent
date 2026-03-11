@@ -41,6 +41,11 @@ export const clientsAPI = {
   getAll: () => api.get('/clients'),
   create: (data) => api.post('/clients', data),
   getById: (id) => api.get(`/clients/${id}`),
+  update: (id, data) => api.put(`/clients/${id}`, data, {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    params: data
+  }),
+  delete: (id) => api.delete(`/clients/${id}`),
 };
 
 // Projects
@@ -48,6 +53,7 @@ export const projectsAPI = {
   getAll: () => api.get('/projects'),
   create: (data) => api.post('/projects', data),
   getById: (id) => api.get(`/projects/${id}`),
+  importTemplate: (id) => api.post(`/projects/${id}/import-template`),
   getPhases: (id) => api.get(`/projects/${id}/phases`),
   createPhase: (id, data) => api.post(`/projects/${id}/phases`, data),
   getFiles: (id) => api.get(`/projects/${id}/files`),
@@ -80,6 +86,7 @@ export const ticketsAPI = {
   },
   getById: (id) => api.get(`/tickets/${id}`),
   respond: (id, data) => api.post(`/tickets/${id}/respond`, data),
+  resolve: (id) => api.post(`/tickets/${id}/resolve`),
 };
 
 // Notifications

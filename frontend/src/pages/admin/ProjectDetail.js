@@ -174,15 +174,40 @@ const AdminProjectDetail = () => {
     }
   };
 
+  const handleImportTemplate = async () => {
+    if (!window.confirm('Deseja importar o projeto padrão? As fases atuais serão substituídas.')) {
+      return;
+    }
+
+    try {
+      const response = await projectsAPI.importTemplate(projectId);
+      toast.success(response.data.message);
+      loadProject();
+    } catch (error) {
+      toast.error('Erro ao importar template');
+    }
+  };
+
   if (loading) return <div className="min-h-screen flex items-center justify-center">Carregando...</div>;
 
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AdminSidebar />
       <div className="flex-1 md:ml-64 p-8">
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-slate-900 mb-2" data-testid="project-detail-title">{project.title}</h1>
-          <p className="text-slate-600">Início: {new Date(project.start_date).toLocaleDateString('pt-BR')}</p>
+        <div className="mb-8 flex justify-between items-center">
+          <div>
+            <h1 className="text-4xl font-bold text-slate-900 mb-2" data-testid="project-detail-title">{project.title}</h1>
+            <p className="text-slate-600">Início: {new Date(project.start_date).toLocaleDateString('pt-BR')}</p>
+          </div>
+          <Button
+            onClick={handleImportTemplate}
+            variant="outline"
+            className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-300"
+            data-testid="import-template-button"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Importar Projeto Padrão
+          </Button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
