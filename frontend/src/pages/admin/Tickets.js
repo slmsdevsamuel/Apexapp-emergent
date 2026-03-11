@@ -142,9 +142,9 @@ const AdminTickets = () => {
         )}
 
         <Dialog open={!!selectedTicket} onOpenChange={() => setSelectedTicket(null)}>
-          <DialogContent className="max-w-3xl max-h-[80vh]">
+          <DialogContent className="max-w-3xl max-h-[80vh] bg-white">
             <DialogHeader>
-              <DialogTitle className="flex items-center justify-between pr-8">
+              <DialogTitle className="flex items-center justify-between pr-8 text-slate-900">
                 <span>{selectedTicket?.subject}</span>
                 <div className="flex gap-2">
                   {selectedTicket?.status !== 'fechado' && (
