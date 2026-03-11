@@ -174,6 +174,20 @@ const AdminProjectDetail = () => {
     }
   };
 
+  const handleDeleteFile = async (fileId, filename) => {
+    if (!window.confirm(`Deseja deletar o arquivo "${filename}"?`)) {
+      return;
+    }
+
+    try {
+      await projectsAPI.deleteFile(fileId);
+      toast.success('Arquivo deletado!');
+      loadProject();
+    } catch (error) {
+      toast.error('Erro ao deletar arquivo');
+    }
+  };
+
   const handleImportTemplate = async () => {
     if (!window.confirm('Deseja importar o projeto padrão? As fases atuais serão substituídas.')) {
       return;
@@ -254,10 +268,26 @@ const AdminProjectDetail = () => {
                 </div>
                 <div className="space-y-2">
                   {files.map((file) => (
-                    <a key={file.file_id} href={`${process.env.REACT_APP_BACKEND_URL}${file.file_path}`} target="_blank" rel="noopener noreferrer" className="block p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors">
-                      <p className="text-sm font-medium">{file.filename}</p>
-                      <p className="text-xs text-slate-600">{new Date(file.uploaded_at).toLocaleDateString('pt-BR')}</p>
-                    </a>
+                    <div key={file.file_id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors group">
+                      <a 
+                        href={`${process.env.REACT_APP_BACKEND_URL}${file.file_path}`} 
+                        target="_blank" 
+                        rel="noopener noreferrer" 
+                        className="flex-1"
+                      >
+                        <p className="text-sm font-medium">{file.filename}</p>
+                        <p className="text-xs text-slate-600">{new Date(file.uploaded_at).toLocaleDateString('pt-BR')}</p>
+                      </a>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDeleteFile(file.file_id, file.filename)}
+                        className="opacity-0 group-hover:opacity-100 transition-opacity text-red-600 hover:text-red-700 hover:bg-red-50"
+                        data-testid={`delete-file-${file.file_id}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   ))}
                 </div>
               </CardContent>

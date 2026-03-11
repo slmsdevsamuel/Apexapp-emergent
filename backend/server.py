@@ -918,6 +918,35 @@ async def download_file(filename: str):
     
     return FileResponse(file_path, filename=filename)
 
+@api_router.delete("/files/{file_id}")
+async def delete_file(file_id: str, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Get file info
+    file_doc = await db.files.find_one({"file_id": file_id}, {"_id": 0})
+    if not file_doc:
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    # Delete physical file
+    file_path = Path(file_doc["file_path"])
+    if file_path.exists():
+        file_path.unlink()
+    
+    # Delete from database
+    await db.files.delete_one({"file_id": file_id})
+    
+    # Notify client
+    project = await db.projects.find_one({"project_id": file_doc["project_id"]}, {"_id": 0})
+    if project:
+        await create_notification(
+            user_id=project["client_id"],
+            title="Arquivo Removido",
+            message=f"O arquivo '{file_doc['filename']}' foi removido do projeto."
+        )
+    
+    return {"message": "File deleted successfully"}
+
 # ===== TICKET ROUTES =====
 
 @api_router.post("/tickets")

@@ -63,6 +63,7 @@ export const projectsAPI = {
     formData.append('file', file);
     return api.post(`/projects/${id}/files`, formData);
   },
+  deleteFile: (fileId) => api.delete(`/files/${fileId}`),
 };
 
 // Project Template
