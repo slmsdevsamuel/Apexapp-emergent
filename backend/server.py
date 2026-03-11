@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Response, Cookie, Form
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Response, Cookie, Form, Header
 from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -190,7 +190,10 @@ def decode_jwt_token(token: str) -> Optional[str]:
     except jwt.InvalidTokenError:
         return None
 
-async def get_current_user(authorization: Optional[str] = None, session_token: Optional[str] = Cookie(None)) -> User:
+async def get_current_user(
+    authorization: Optional[str] = Header(None),
+    session_token: Optional[str] = Cookie(None)
+) -> User:
     token = None
     
     # Try session_token from cookie first

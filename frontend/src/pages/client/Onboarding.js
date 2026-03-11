@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { profileAPI } from '@/utils/api';
 
 const ClientOnboarding = () => {
+  const { user } = useAuth();
   const [formData, setFormData] = useState({
     pharmacy_name: '',
     address: '',
@@ -20,6 +21,14 @@ const ClientOnboarding = () => {
   const [logoFile, setLogoFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+
+  // Redirect if not authenticated
+  React.useEffect(() => {
+    if (!user) {
+      toast.error('Você precisa estar autenticado');
+      navigate('/client/login');
+    }
+  }, [user, navigate]);
 
   const handleChange = (e) => {
     setFormData({
@@ -39,6 +48,14 @@ const ClientOnboarding = () => {
     setLoading(true);
 
     try {
+      // Verify token exists
+      const token = localStorage.getItem('token');
+      if (!token) {
+        toast.error('Sessão expirada. Faça login novamente.');
+        navigate('/client/login');
+        return;
+      }
+
       // Create profile
       await profileAPI.create(formData);
 
@@ -50,7 +67,15 @@ const ClientOnboarding = () => {
       toast.success('Perfil criado com sucesso!');
       navigate('/client');
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Erro ao criar perfil');
+      console.error('Onboarding error:', error);
+      const errorMessage = error.response?.data?.detail || error.message || 'Erro ao criar perfil';
+      toast.error(errorMessage);
+      
+      // If authentication error, redirect to login
+      if (error.response?.status === 401) {
+        toast.error('Sessão expirada. Faça login novamente.');
+        navigate('/client/login');
+      }
     } finally {
       setLoading(false);
     }

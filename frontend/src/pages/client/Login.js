@@ -55,7 +55,12 @@ const ClientLogin = () => {
         // Registro
         const response = await register(email, password, name, 'client');
         toast.success('Conta criada com sucesso!');
-        await checkOnboardingAndRedirect();
+        
+        // Wait a bit for token to be stored
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        // Redirect to onboarding since new users don't have profile
+        navigate('/client/onboarding');
       } else {
         // Login
         const response = await login(email, password);
