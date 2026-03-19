@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { AuthCallback } from '@/components/auth/AuthCallback';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Toaster } from '@/components/ui/sonner';
+import PWAInstallPrompt from '@/components/PWAInstallPrompt';
 
 // Admin Pages
 import AdminLogin from '@/pages/admin/Login';
@@ -22,6 +23,21 @@ import ClientDashboard from '@/pages/client/Dashboard';
 import ClientFiles from '@/pages/client/Files';
 import ClientSupport from '@/pages/client/Support';
 import ClientNotifications from '@/pages/client/Notifications';
+
+// Register Service Worker for PWA
+const registerServiceWorker = () => {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js')
+        .then((registration) => {
+          console.log('SW registered:', registration.scope);
+        })
+        .catch((error) => {
+          console.log('SW registration failed:', error);
+        });
+    });
+  }
+};
 
 function AppRouter() {
   const location = useLocation();
@@ -144,11 +160,16 @@ function AppRouter() {
 }
 
 function App() {
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
+
   return (
     <div className="App">
       <BrowserRouter>
         <AuthProvider>
           <AppRouter />
+          <PWAInstallPrompt />
           <Toaster position="top-right" />
         </AuthProvider>
       </BrowserRouter>
