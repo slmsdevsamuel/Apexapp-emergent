@@ -53,6 +53,7 @@ export const projectsAPI = {
   getAll: () => api.get('/projects'),
   create: (data) => api.post('/projects', data),
   getById: (id) => api.get(`/projects/${id}`),
+  update: (id, data) => api.put(`/projects/${id}`, data),
   delete: (id) => api.delete(`/projects/${id}`),
   importTemplate: (id) => api.post(`/projects/${id}/import-template`),
   getPhases: (id) => api.get(`/projects/${id}/phases`),

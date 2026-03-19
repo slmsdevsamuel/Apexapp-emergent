@@ -10,14 +10,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { projectsAPI, clientsAPI } from '@/utils/api';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
-import { Plus, FolderKanban, Trash2 } from 'lucide-react';
+import { Plus, FolderKanban, Trash2, Edit } from 'lucide-react';
 
 const AdminProjects = () => {
   const [projects, setProjects] = useState([]);
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [newProject, setNewProject] = useState({ title: '', client_id: '' });
+  const [editProject, setEditProject] = useState({ project_id: '', title: '' });
 
   useEffect(() => {
     loadData();
@@ -51,6 +53,28 @@ const AdminProjects = () => {
     }
   };
 
+  const handleEdit = async (e) => {
+    e.preventDefault();
+    if (!editProject.title.trim()) {
+      toast.error('O nome do projeto é obrigatório');
+      return;
+    }
+    try {
+      await projectsAPI.update(editProject.project_id, { title: editProject.title });
+      toast.success('Projeto atualizado com sucesso!');
+      setEditDialogOpen(false);
+      setEditProject({ project_id: '', title: '' });
+      loadData();
+    } catch (error) {
+      toast.error('Erro ao atualizar projeto');
+    }
+  };
+
+  const openEditDialog = (project) => {
+    setEditProject({ project_id: project.project_id, title: project.title });
+    setEditDialogOpen(true);
+  };
+
   const handleDelete = async (projectId, projectTitle) => {
     if (!window.confirm(`Tem certeza que deseja deletar o projeto "${projectTitle}"? Todas as fases e arquivos serão removidos.`)) {
       return;
@@ -82,9 +106,9 @@ const AdminProjects = () => {
                 Novo Projeto
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="bg-white">
               <DialogHeader>
-                <DialogTitle>Criar Novo Projeto</DialogTitle>
+                <DialogTitle className="text-slate-900">Criar Novo Projeto</DialogTitle>
               </DialogHeader>
               <form onSubmit={handleCreate} className="space-y-4 mt-4">
                 <div>
@@ -129,22 +153,67 @@ const AdminProjects = () => {
                     </div>
                   </Card>
                 </Link>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleDelete(project.project_id, project.title);
-                  }}
-                  className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity bg-white text-red-600 hover:text-red-700 hover:bg-red-50"
-                  data-testid={`delete-project-${project.project_id}`}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
+                {/* Action buttons */}
+                <div className="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      openEditDialog(project);
+                    }}
+                    className="bg-white text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                    data-testid={`edit-project-${project.project_id}`}
+                  >
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleDelete(project.project_id, project.title);
+                    }}
+                    className="bg-white text-red-600 hover:text-red-700 hover:bg-red-50"
+                    data-testid={`delete-project-${project.project_id}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
         )}
+
+        {/* Edit Project Dialog */}
+        <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Editar Projeto</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleEdit} className="space-y-4 mt-4">
+              <div>
+                <Label>Nome do Projeto</Label>
+                <Input 
+                  value={editProject.title} 
+                  onChange={(e) => setEditProject({...editProject, title: e.target.value})} 
+                  placeholder="Digite o nome do projeto"
+                  required 
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="flex-1" onClick={() => setEditDialogOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700">
+                  Salvar
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

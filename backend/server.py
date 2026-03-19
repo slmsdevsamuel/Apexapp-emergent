@@ -969,6 +969,42 @@ async def delete_project(project_id: str, user: User = Depends(get_current_user)
     
     return {"message": "Project deleted successfully"}
 
+# Update project
+class ProjectUpdate(BaseModel):
+    title: Optional[str] = None
+    start_date: Optional[str] = None
+
+@api_router.put("/projects/{project_id}")
+async def update_project(project_id: str, project_data: ProjectUpdate, user: User = Depends(get_current_user)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    update_data = {}
+    if project_data.title:
+        update_data["title"] = project_data.title
+    if project_data.start_date:
+        update_data["start_date"] = project_data.start_date
+    
+    if update_data:
+        await db.projects.update_one(
+            {"project_id": project_id},
+            {"$set": update_data}
+        )
+        
+        # Notify client about project update
+        await create_notification(
+            user_id=project["client_id"],
+            title="Projeto Atualizado",
+            message=f"O projeto '{update_data.get('title', project['title'])}' foi atualizado."
+        )
+    
+    updated_project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    return updated_project
+
 # ===== PROJECT SECTORS ROUTES (New Structure) =====
 
 @api_router.get("/projects/{project_id}/sectors")
