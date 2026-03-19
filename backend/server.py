@@ -121,6 +121,62 @@ class PhaseUpdate(BaseModel):
     status: Optional[str] = None
     order: Optional[int] = None
 
+# ===== NEW STRUCTURE: SECTOR > PROCESS > STEP =====
+
+# Setores fixos
+SECTOR_TYPES = ["obra", "movelaria", "visual", "marketing"]
+
+class ProjectStep(BaseModel):
+    step_id: str
+    process_id: str
+    order: int
+    name: str
+    description: str
+    estimated_days: int
+    status: str = "pending"  # "pending", "in_progress", "completed"
+
+class ProjectProcess(BaseModel):
+    process_id: str
+    sector_id: str
+    order: int
+    name: str
+    description: str
+    steps: List[ProjectStep] = []
+
+class ProjectSector(BaseModel):
+    sector_id: str
+    project_id: str
+    sector_type: str  # "obra", "movelaria", "visual", "marketing"
+    name: str
+    order: int
+    processes: List[ProjectProcess] = []
+
+class StepCreate(BaseModel):
+    name: str
+    description: str
+    estimated_days: int
+    status: str = "pending"
+
+class StepUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    estimated_days: Optional[int] = None
+    status: Optional[str] = None
+    order: Optional[int] = None
+
+class ProcessCreate(BaseModel):
+    name: str
+    description: str
+    steps: List[StepCreate] = []
+
+class ProcessUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    order: Optional[int] = None
+
+class SectorUpdate(BaseModel):
+    processes: Optional[List[dict]] = None
+
 class FileDocument(BaseModel):
     file_id: str
     project_id: str
@@ -613,6 +669,184 @@ DEFAULT_PROJECT_PHASES = [
     {"name": "Entrega de Obra", "description": "Vistoria final e entrega oficial da obra", "estimated_days": 1, "status": "pending"},
 ]
 
+# New default template with Sectors > Processes > Steps
+DEFAULT_SECTORS_TEMPLATE = {
+    "sectors": [
+        {
+            "sector_type": "obra",
+            "name": "Obra",
+            "order": 0,
+            "processes": [
+                {
+                    "name": "Medição",
+                    "description": "Levantamento de medidas do local",
+                    "order": 0,
+                    "steps": [
+                        {"name": "Visita Técnica", "description": "Visita ao local para levantamento inicial", "estimated_days": 1, "status": "pending"},
+                        {"name": "Medição Completa", "description": "Medição detalhada de todos os ambientes", "estimated_days": 1, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Piso",
+                    "description": "Instalação de pisos e revestimentos",
+                    "order": 1,
+                    "steps": [
+                        {"name": "Compra do Material", "description": "Aquisição de pisos e materiais", "estimated_days": 3, "status": "pending"},
+                        {"name": "Preparação do Contrapiso", "description": "Nivelamento e preparação da base", "estimated_days": 2, "status": "pending"},
+                        {"name": "Assentamento", "description": "Instalação do piso", "estimated_days": 5, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Alvenaria",
+                    "description": "Construção de paredes e estruturas",
+                    "order": 2,
+                    "steps": [
+                        {"name": "Compra do Material", "description": "Aquisição de tijolos e materiais", "estimated_days": 2, "status": "pending"},
+                        {"name": "Construção", "description": "Execução das paredes", "estimated_days": 7, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Elétrica",
+                    "description": "Sistema elétrico completo",
+                    "order": 3,
+                    "steps": [
+                        {"name": "Projeto Elétrico", "description": "Elaboração do projeto", "estimated_days": 2, "status": "pending"},
+                        {"name": "Passagem de Fiação", "description": "Instalação de eletrodutos e fiação", "estimated_days": 3, "status": "pending"},
+                        {"name": "Instalação de Quadros", "description": "Montagem do quadro de distribuição", "estimated_days": 2, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Hidráulica",
+                    "description": "Sistema hidráulico completo",
+                    "order": 4,
+                    "steps": [
+                        {"name": "Projeto Hidráulico", "description": "Elaboração do projeto", "estimated_days": 1, "status": "pending"},
+                        {"name": "Instalação", "description": "Execução da instalação", "estimated_days": 4, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Pintura",
+                    "description": "Pintura completa do ambiente",
+                    "order": 5,
+                    "steps": [
+                        {"name": "Preparação", "description": "Lixamento e massa corrida", "estimated_days": 3, "status": "pending"},
+                        {"name": "Pintura Final", "description": "Aplicação de tinta", "estimated_days": 4, "status": "pending"},
+                    ]
+                },
+            ]
+        },
+        {
+            "sector_type": "movelaria",
+            "name": "Movelaria",
+            "order": 1,
+            "processes": [
+                {
+                    "name": "Projeto de Móveis",
+                    "description": "Desenvolvimento do projeto",
+                    "order": 0,
+                    "steps": [
+                        {"name": "Briefing", "description": "Levantamento das necessidades", "estimated_days": 1, "status": "pending"},
+                        {"name": "Projeto 3D", "description": "Criação do projeto em 3D", "estimated_days": 3, "status": "pending"},
+                        {"name": "Aprovação", "description": "Aprovação pelo cliente", "estimated_days": 2, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Fabricação",
+                    "description": "Produção dos móveis",
+                    "order": 1,
+                    "steps": [
+                        {"name": "Compra de Materiais", "description": "Aquisição de MDF e ferragens", "estimated_days": 5, "status": "pending"},
+                        {"name": "Corte e Montagem", "description": "Corte e montagem na fábrica", "estimated_days": 10, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Instalação",
+                    "description": "Montagem no local",
+                    "order": 2,
+                    "steps": [
+                        {"name": "Transporte", "description": "Entrega dos móveis", "estimated_days": 1, "status": "pending"},
+                        {"name": "Montagem Final", "description": "Instalação completa", "estimated_days": 5, "status": "pending"},
+                        {"name": "Ajustes", "description": "Ajustes finais", "estimated_days": 2, "status": "pending"},
+                    ]
+                },
+            ]
+        },
+        {
+            "sector_type": "visual",
+            "name": "Visual",
+            "order": 2,
+            "processes": [
+                {
+                    "name": "Fachada",
+                    "description": "Execução da fachada externa",
+                    "order": 0,
+                    "steps": [
+                        {"name": "Projeto de Fachada", "description": "Desenvolvimento do projeto", "estimated_days": 3, "status": "pending"},
+                        {"name": "Produção", "description": "Fabricação dos elementos", "estimated_days": 7, "status": "pending"},
+                        {"name": "Instalação", "description": "Montagem da fachada", "estimated_days": 3, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Comunicação Visual Interna",
+                    "description": "Sinalização interna",
+                    "order": 1,
+                    "steps": [
+                        {"name": "Projeto", "description": "Criação do projeto de sinalização", "estimated_days": 2, "status": "pending"},
+                        {"name": "Produção", "description": "Fabricação dos materiais", "estimated_days": 5, "status": "pending"},
+                        {"name": "Instalação", "description": "Instalação de placas e letreiros", "estimated_days": 2, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Iluminação",
+                    "description": "Sistema de iluminação decorativa",
+                    "order": 2,
+                    "steps": [
+                        {"name": "Projeto Luminotécnico", "description": "Projeto de iluminação", "estimated_days": 2, "status": "pending"},
+                        {"name": "Compra de Luminárias", "description": "Aquisição das luminárias", "estimated_days": 3, "status": "pending"},
+                        {"name": "Instalação", "description": "Instalação do sistema", "estimated_days": 3, "status": "pending"},
+                    ]
+                },
+            ]
+        },
+        {
+            "sector_type": "marketing",
+            "name": "Marketing",
+            "order": 3,
+            "processes": [
+                {
+                    "name": "Identidade Visual",
+                    "description": "Desenvolvimento da marca",
+                    "order": 0,
+                    "steps": [
+                        {"name": "Briefing de Marca", "description": "Levantamento de informações", "estimated_days": 1, "status": "pending"},
+                        {"name": "Criação de Logo", "description": "Desenvolvimento do logotipo", "estimated_days": 5, "status": "pending"},
+                        {"name": "Manual de Marca", "description": "Criação do manual", "estimated_days": 3, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Material Gráfico",
+                    "description": "Produção de materiais impressos",
+                    "order": 1,
+                    "steps": [
+                        {"name": "Design de Materiais", "description": "Criação de cartões, folders", "estimated_days": 3, "status": "pending"},
+                        {"name": "Impressão", "description": "Produção gráfica", "estimated_days": 5, "status": "pending"},
+                    ]
+                },
+                {
+                    "name": "Presença Digital",
+                    "description": "Marketing digital",
+                    "order": 2,
+                    "steps": [
+                        {"name": "Criação de Redes Sociais", "description": "Configuração de perfis", "estimated_days": 2, "status": "pending"},
+                        {"name": "Conteúdo Inicial", "description": "Criação de posts", "estimated_days": 3, "status": "pending"},
+                        {"name": "Lançamento", "description": "Divulgação da inauguração", "estimated_days": 2, "status": "pending"},
+                    ]
+                },
+            ]
+        },
+    ]
+}
+
 @api_router.get("/projects")
 async def get_projects(user: User = Depends(get_current_user)):
     if user.role == "admin":
@@ -735,7 +969,337 @@ async def delete_project(project_id: str, user: User = Depends(get_current_user)
     
     return {"message": "Project deleted successfully"}
 
-# ===== PROJECT TEMPLATE ROUTES =====
+# ===== PROJECT SECTORS ROUTES (New Structure) =====
+
+@api_router.get("/projects/{project_id}/sectors")
+async def get_project_sectors(project_id: str, user: User = Depends(get_current_user)):
+    """Get all sectors with their processes and steps for a project"""
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    if user.role != "admin" and project["client_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    sectors = await db.project_sectors.find({"project_id": project_id}, {"_id": 0}).sort("order", 1).to_list(100)
+    return sectors
+
+@api_router.post("/projects/{project_id}/import-sectors-template")
+async def import_sectors_template(project_id: str, user: User = Depends(get_current_user)):
+    """Import the default sectors template to a project"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Get template from database or use default
+    template = await db.sectors_template.find_one({"template_id": "sectors_template"}, {"_id": 0})
+    if not template:
+        template = DEFAULT_SECTORS_TEMPLATE
+    
+    # Delete existing sectors for this project
+    await db.project_sectors.delete_many({"project_id": project_id})
+    
+    # Create sectors from template
+    sectors_created = []
+    for sector_template in template["sectors"]:
+        sector_id = f"sector_{uuid.uuid4().hex[:12]}"
+        
+        processes = []
+        for process_template in sector_template.get("processes", []):
+            process_id = f"process_{uuid.uuid4().hex[:12]}"
+            
+            steps = []
+            for step_idx, step_template in enumerate(process_template.get("steps", [])):
+                step = {
+                    "step_id": f"step_{uuid.uuid4().hex[:12]}",
+                    "process_id": process_id,
+                    "order": step_idx,
+                    "name": step_template["name"],
+                    "description": step_template["description"],
+                    "estimated_days": step_template["estimated_days"],
+                    "status": step_template.get("status", "pending")
+                }
+                steps.append(step)
+            
+            process = {
+                "process_id": process_id,
+                "sector_id": sector_id,
+                "order": process_template["order"],
+                "name": process_template["name"],
+                "description": process_template["description"],
+                "steps": steps
+            }
+            processes.append(process)
+        
+        sector = {
+            "sector_id": sector_id,
+            "project_id": project_id,
+            "sector_type": sector_template["sector_type"],
+            "name": sector_template["name"],
+            "order": sector_template["order"],
+            "processes": processes,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        await db.project_sectors.insert_one(sector)
+        # Remove _id before adding to response
+        sector.pop('_id', None)
+        sectors_created.append(sector)
+    
+    await create_notification(
+        user_id=project["client_id"],
+        title="Estrutura do Projeto Importada",
+        message=f"Os setores do projeto '{project['title']}' foram configurados."
+    )
+    
+    return {"message": f"{len(sectors_created)} setores importados com sucesso", "sectors": sectors_created}
+
+@api_router.put("/projects/{project_id}/sectors/{sector_id}/processes/{process_id}/steps/{step_id}")
+async def update_step_status(
+    project_id: str,
+    sector_id: str,
+    process_id: str,
+    step_id: str,
+    status: str,
+    user: User = Depends(get_current_user)
+):
+    """Update a step's status"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    if status not in ["pending", "in_progress", "completed"]:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    
+    # Find the sector and update the specific step
+    sector = await db.project_sectors.find_one({"sector_id": sector_id, "project_id": project_id})
+    if not sector:
+        raise HTTPException(status_code=404, detail="Sector not found")
+    
+    # Update the step in the nested structure
+    updated = False
+    for process in sector.get("processes", []):
+        if process["process_id"] == process_id:
+            for step in process.get("steps", []):
+                if step["step_id"] == step_id:
+                    step["status"] = status
+                    updated = True
+                    break
+    
+    if not updated:
+        raise HTTPException(status_code=404, detail="Step not found")
+    
+    await db.project_sectors.update_one(
+        {"sector_id": sector_id},
+        {"$set": {"processes": sector["processes"]}}
+    )
+    
+    return {"message": "Step updated successfully"}
+
+@api_router.post("/projects/{project_id}/sectors/{sector_id}/processes")
+async def add_process_to_sector(
+    project_id: str,
+    sector_id: str,
+    process_data: ProcessCreate,
+    user: User = Depends(get_current_user)
+):
+    """Add a new process to a sector"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    sector = await db.project_sectors.find_one({"sector_id": sector_id, "project_id": project_id})
+    if not sector:
+        raise HTTPException(status_code=404, detail="Sector not found")
+    
+    process_id = f"process_{uuid.uuid4().hex[:12]}"
+    max_order = max([p["order"] for p in sector.get("processes", [])], default=-1)
+    
+    steps = []
+    for idx, step_data in enumerate(process_data.steps):
+        steps.append({
+            "step_id": f"step_{uuid.uuid4().hex[:12]}",
+            "process_id": process_id,
+            "order": idx,
+            "name": step_data.name,
+            "description": step_data.description,
+            "estimated_days": step_data.estimated_days,
+            "status": step_data.status
+        })
+    
+    new_process = {
+        "process_id": process_id,
+        "sector_id": sector_id,
+        "order": max_order + 1,
+        "name": process_data.name,
+        "description": process_data.description,
+        "steps": steps
+    }
+    
+    await db.project_sectors.update_one(
+        {"sector_id": sector_id},
+        {"$push": {"processes": new_process}}
+    )
+    
+    return new_process
+
+@api_router.post("/projects/{project_id}/sectors/{sector_id}/processes/{process_id}/steps")
+async def add_step_to_process(
+    project_id: str,
+    sector_id: str,
+    process_id: str,
+    step_data: StepCreate,
+    user: User = Depends(get_current_user)
+):
+    """Add a new step to a process"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    sector = await db.project_sectors.find_one({"sector_id": sector_id, "project_id": project_id})
+    if not sector:
+        raise HTTPException(status_code=404, detail="Sector not found")
+    
+    # Find the process and add the step
+    for process in sector.get("processes", []):
+        if process["process_id"] == process_id:
+            max_order = max([s["order"] for s in process.get("steps", [])], default=-1)
+            new_step = {
+                "step_id": f"step_{uuid.uuid4().hex[:12]}",
+                "process_id": process_id,
+                "order": max_order + 1,
+                "name": step_data.name,
+                "description": step_data.description,
+                "estimated_days": step_data.estimated_days,
+                "status": step_data.status
+            }
+            process["steps"].append(new_step)
+            
+            await db.project_sectors.update_one(
+                {"sector_id": sector_id},
+                {"$set": {"processes": sector["processes"]}}
+            )
+            
+            return new_step
+    
+    raise HTTPException(status_code=404, detail="Process not found")
+
+@api_router.delete("/projects/{project_id}/sectors/{sector_id}/processes/{process_id}")
+async def delete_process(
+    project_id: str,
+    sector_id: str,
+    process_id: str,
+    user: User = Depends(get_current_user)
+):
+    """Delete a process from a sector"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    result = await db.project_sectors.update_one(
+        {"sector_id": sector_id, "project_id": project_id},
+        {"$pull": {"processes": {"process_id": process_id}}}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Process not found")
+    
+    return {"message": "Process deleted successfully"}
+
+@api_router.delete("/projects/{project_id}/sectors/{sector_id}/processes/{process_id}/steps/{step_id}")
+async def delete_step(
+    project_id: str,
+    sector_id: str,
+    process_id: str,
+    step_id: str,
+    user: User = Depends(get_current_user)
+):
+    """Delete a step from a process"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    sector = await db.project_sectors.find_one({"sector_id": sector_id, "project_id": project_id})
+    if not sector:
+        raise HTTPException(status_code=404, detail="Sector not found")
+    
+    for process in sector.get("processes", []):
+        if process["process_id"] == process_id:
+            process["steps"] = [s for s in process.get("steps", []) if s["step_id"] != step_id]
+            
+            await db.project_sectors.update_one(
+                {"sector_id": sector_id},
+                {"$set": {"processes": sector["processes"]}}
+            )
+            
+            return {"message": "Step deleted successfully"}
+    
+    raise HTTPException(status_code=404, detail="Process not found")
+
+# ===== SECTORS TEMPLATE ROUTES =====
+
+@api_router.get("/sectors-template")
+async def get_sectors_template(user: User = Depends(get_current_user)):
+    """Get the sectors template for editing"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    template = await db.sectors_template.find_one({"template_id": "sectors_template"}, {"_id": 0})
+    
+    if not template:
+        template = {
+            "template_id": "sectors_template",
+            "name": "Template de Setores Padrão",
+            "sectors": DEFAULT_SECTORS_TEMPLATE["sectors"],
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.sectors_template.insert_one(template)
+    
+    return template
+
+@api_router.put("/sectors-template")
+async def update_sectors_template(
+    sectors: List[dict],
+    user: User = Depends(get_current_user)
+):
+    """Update the sectors template"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    template = {
+        "template_id": "sectors_template",
+        "name": "Template de Setores Padrão",
+        "sectors": sectors,
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.sectors_template.update_one(
+        {"template_id": "sectors_template"},
+        {"$set": template},
+        upsert=True
+    )
+    
+    return {"message": "Template atualizado com sucesso"}
+
+@api_router.post("/sectors-template/reset")
+async def reset_sectors_template(user: User = Depends(get_current_user)):
+    """Reset the sectors template to default"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    template = {
+        "template_id": "sectors_template",
+        "name": "Template de Setores Padrão",
+        "sectors": DEFAULT_SECTORS_TEMPLATE["sectors"],
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.sectors_template.update_one(
+        {"template_id": "sectors_template"},
+        {"$set": template},
+        upsert=True
+    )
+    
+    return {"message": "Template resetado para o padrão"}
 
 @api_router.get("/project-template")
 async def get_project_template(user: User = Depends(get_current_user)):

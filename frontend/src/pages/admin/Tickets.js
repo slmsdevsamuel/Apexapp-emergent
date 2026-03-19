@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
+import { AdminMobileBottomNav } from '@/components/layout/MobileNav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -93,7 +94,8 @@ const AdminTickets = () => {
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AdminSidebar />
-      <div className="flex-1 md:ml-64 p-8">
+      <AdminMobileBottomNav />
+      <div className="flex-1 md:ml-64 p-4 md:p-8 pb-24 md:pb-8">
         <div className="mb-8">
           <h1 className="text-4xl font-bold text-slate-900 mb-2" data-testid="tickets-page-title">Tickets de Suporte</h1>
           <p className="text-slate-600">Gerencie todas as solicitações dos clientes</p>

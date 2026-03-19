@@ -1,97 +1,58 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
+import { AdminMobileBottomNav } from '@/components/layout/MobileNav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { projectsAPI, phasesAPI } from '@/utils/api';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { projectsAPI } from '@/utils/api';
 import { toast } from 'sonner';
-import { Plus, GripVertical, Trash2, Upload } from 'lucide-react';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { 
+  Plus, 
+  Trash2, 
+  Upload, 
+  ChevronDown, 
+  ChevronRight,
+  Hammer,
+  Sofa,
+  Eye,
+  Megaphone,
+  FileText,
+  Package
+} from 'lucide-react';
 
-const SortablePhase = ({ phase, onUpdate, onDelete }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-  } = useSortable({ id: phase.phase_id });
+const SECTOR_ICONS = {
+  obra: Hammer,
+  movelaria: Sofa,
+  visual: Eye,
+  marketing: Megaphone,
+};
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
-  return (
-    <div ref={setNodeRef} style={style} className="bg-white border border-slate-200 rounded-lg p-4 mb-3" data-testid={`phase-${phase.phase_id}`}>
-      <div className="flex items-start gap-3">
-        <div {...attributes} {...listeners} className="cursor-grab mt-1">
-          <GripVertical className="w-5 h-5 text-slate-400" />
-        </div>
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div>
-            <p className="font-medium">{phase.name}</p>
-            <p className="text-sm text-slate-600">{phase.description}</p>
-          </div>
-          <div className="text-sm text-slate-600">
-            {phase.estimated_days} dias
-          </div>
-          <div>
-            <Select value={phase.status} onValueChange={(value) => onUpdate(phase.phase_id, { status: value })}>
-              <SelectTrigger className="h-8">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="pending">Pendente</SelectItem>
-                <SelectItem value="in_progress">Em Andamento</SelectItem>
-                <SelectItem value="completed">Concluído</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Button variant="ghost" size="sm" onClick={() => onDelete(phase.phase_id)} className="text-red-600 hover:text-red-700">
-              <Trash2 className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+const SECTOR_COLORS = {
+  obra: { bg: 'bg-orange-500', light: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-300' },
+  movelaria: { bg: 'bg-amber-500', light: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-300' },
+  visual: { bg: 'bg-purple-500', light: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-300' },
+  marketing: { bg: 'bg-blue-500', light: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-300' },
 };
 
 const AdminProjectDetail = () => {
   const { projectId } = useParams();
   const [project, setProject] = useState(null);
-  const [phases, setPhases] = useState([]);
+  const [sectors, setSectors] = useState([]);
   const [files, setFiles] = useState([]);
-  const [newPhase, setNewPhase] = useState({ name: '', description: '', estimated_days: 1, status: 'pending' });
   const [loading, setLoading] = useState(true);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
+  const [expandedSectors, setExpandedSectors] = useState({});
+  const [expandedProcesses, setExpandedProcesses] = useState({});
+  
+  // Dialog states
+  const [addProcessDialog, setAddProcessDialog] = useState({ open: false, sectorId: null });
+  const [addStepDialog, setAddStepDialog] = useState({ open: false, sectorId: null, processId: null });
+  const [newProcess, setNewProcess] = useState({ name: '', description: '' });
+  const [newStep, setNewStep] = useState({ name: '', description: '', estimated_days: 1, status: 'pending' });
 
   useEffect(() => {
     loadProject();
@@ -99,14 +60,24 @@ const AdminProjectDetail = () => {
 
   const loadProject = async () => {
     try {
-      const [projectRes, phasesRes, filesRes] = await Promise.all([
+      const [projectRes, filesRes] = await Promise.all([
         projectsAPI.getById(projectId),
-        projectsAPI.getPhases(projectId),
         projectsAPI.getFiles(projectId),
       ]);
       setProject(projectRes.data);
-      setPhases(phasesRes.data);
       setFiles(filesRes.data);
+      
+      // Load sectors
+      try {
+        const sectorsRes = await projectsAPI.getSectors(projectId);
+        setSectors(sectorsRes.data);
+        // Auto-expand all sectors
+        const expanded = {};
+        sectorsRes.data.forEach(s => { expanded[s.sector_id] = true; });
+        setExpandedSectors(expanded);
+      } catch (e) {
+        setSectors([]);
+      }
     } catch (error) {
       toast.error('Erro ao carregar projeto');
     } finally {
@@ -114,50 +85,89 @@ const AdminProjectDetail = () => {
     }
   };
 
-  const handleAddPhase = async (e) => {
-    e.preventDefault();
+  const handleImportTemplate = async () => {
+    if (!window.confirm('Deseja importar o template de setores padrão? Isso substituirá os setores existentes.')) {
+      return;
+    }
+
     try {
-      await projectsAPI.createPhase(projectId, newPhase);
+      await projectsAPI.importSectorsTemplate(projectId);
+      toast.success('Template importado com sucesso!');
+      loadProject();
+    } catch (error) {
+      toast.error('Erro ao importar template');
+    }
+  };
+
+  const handleUpdateStepStatus = async (sectorId, processId, stepId, newStatus) => {
+    try {
+      await projectsAPI.updateStepStatus(projectId, sectorId, processId, stepId, newStatus);
+      toast.success('Status atualizado!');
+      loadProject();
+    } catch (error) {
+      toast.error('Erro ao atualizar status');
+    }
+  };
+
+  const handleAddProcess = async () => {
+    if (!newProcess.name.trim()) {
+      toast.error('Nome do processo é obrigatório');
+      return;
+    }
+    
+    try {
+      await projectsAPI.addProcess(projectId, addProcessDialog.sectorId, {
+        name: newProcess.name,
+        description: newProcess.description,
+        steps: []
+      });
+      toast.success('Processo adicionado!');
+      setAddProcessDialog({ open: false, sectorId: null });
+      setNewProcess({ name: '', description: '' });
+      loadProject();
+    } catch (error) {
+      toast.error('Erro ao adicionar processo');
+    }
+  };
+
+  const handleAddStep = async () => {
+    if (!newStep.name.trim()) {
+      toast.error('Nome da fase é obrigatório');
+      return;
+    }
+    
+    try {
+      await projectsAPI.addStep(projectId, addStepDialog.sectorId, addStepDialog.processId, newStep);
       toast.success('Fase adicionada!');
-      setNewPhase({ name: '', description: '', estimated_days: 1, status: 'pending' });
+      setAddStepDialog({ open: false, sectorId: null, processId: null });
+      setNewStep({ name: '', description: '', estimated_days: 1, status: 'pending' });
       loadProject();
     } catch (error) {
       toast.error('Erro ao adicionar fase');
     }
   };
 
-  const handleUpdatePhase = async (phaseId, data) => {
+  const handleDeleteProcess = async (sectorId, processId) => {
+    if (!window.confirm('Deseja deletar este processo e todas as suas fases?')) return;
+    
     try {
-      await phasesAPI.update(phaseId, data);
-      toast.success('Fase atualizada!');
+      await projectsAPI.deleteProcess(projectId, sectorId, processId);
+      toast.success('Processo deletado!');
       loadProject();
     } catch (error) {
-      toast.error('Erro ao atualizar fase');
+      toast.error('Erro ao deletar processo');
     }
   };
 
-  const handleDeletePhase = async (phaseId) => {
+  const handleDeleteStep = async (sectorId, processId, stepId) => {
+    if (!window.confirm('Deseja deletar esta fase?')) return;
+    
     try {
-      await phasesAPI.delete(phaseId);
-      toast.success('Fase removida!');
+      await projectsAPI.deleteStep(projectId, sectorId, processId, stepId);
+      toast.success('Fase deletada!');
       loadProject();
     } catch (error) {
-      toast.error('Erro ao remover fase');
-    }
-  };
-
-  const handleDragEnd = async (event) => {
-    const { active, over } = event;
-    if (active.id !== over.id) {
-      const oldIndex = phases.findIndex((p) => p.phase_id === active.id);
-      const newIndex = phases.findIndex((p) => p.phase_id === over.id);
-      const newPhases = arrayMove(phases, oldIndex, newIndex);
-      setPhases(newPhases);
-      
-      // Update order in backend
-      const orders = newPhases.map((p, idx) => ({ phase_id: p.phase_id, order: idx }));
-      await phasesAPI.reorder(orders);
-      toast.success('Ordem atualizada!');
+      toast.error('Erro ao deletar fase');
     }
   };
 
@@ -175,9 +185,7 @@ const AdminProjectDetail = () => {
   };
 
   const handleDeleteFile = async (fileId, filename) => {
-    if (!window.confirm(`Deseja deletar o arquivo "${filename}"?`)) {
-      return;
-    }
+    if (!window.confirm(`Deseja deletar o arquivo "${filename}"?`)) return;
 
     try {
       await projectsAPI.deleteFile(fileId);
@@ -188,18 +196,12 @@ const AdminProjectDetail = () => {
     }
   };
 
-  const handleImportTemplate = async () => {
-    if (!window.confirm('Deseja importar o projeto padrão? As fases atuais serão substituídas.')) {
-      return;
-    }
+  const toggleSector = (sectorId) => {
+    setExpandedSectors(prev => ({ ...prev, [sectorId]: !prev[sectorId] }));
+  };
 
-    try {
-      const response = await projectsAPI.importTemplate(projectId);
-      toast.success(response.data.message);
-      loadProject();
-    } catch (error) {
-      toast.error('Erro ao importar template');
-    }
+  const toggleProcess = (processId) => {
+    setExpandedProcesses(prev => ({ ...prev, [processId]: !prev[processId] }));
   };
 
   if (loading) return <div className="min-h-screen flex items-center justify-center">Carregando...</div>;
@@ -207,50 +209,171 @@ const AdminProjectDetail = () => {
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AdminSidebar />
-      <div className="flex-1 md:ml-64 p-8">
-        <div className="mb-8 flex justify-between items-center">
+      <AdminMobileBottomNav />
+      <div className="flex-1 md:ml-64 p-4 md:p-8 pb-24 md:pb-8">
+        <div className="mb-6 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 mb-2" data-testid="project-detail-title">{project.title}</h1>
-            <p className="text-slate-600">Início: {new Date(project.start_date).toLocaleDateString('pt-BR')}</p>
+            <h1 className="text-2xl md:text-4xl font-bold text-slate-900 mb-2" data-testid="project-detail-title">
+              {project?.title}
+            </h1>
+            <p className="text-slate-600">
+              Início: {new Date(project?.start_date).toLocaleDateString('pt-BR')}
+            </p>
           </div>
           <Button
             onClick={handleImportTemplate}
-            variant="outline"
-            className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-300"
+            className="bg-blue-600 hover:bg-blue-700"
             data-testid="import-template-button"
           >
-            <Plus className="w-4 h-4 mr-2" />
-            Importar Projeto Padrão
+            <Package className="w-4 h-4 mr-2" />
+            Importar Template Padrão
           </Button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Etapas do Projeto</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleAddPhase} className="mb-6 p-4 bg-slate-50 rounded-lg space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <Input placeholder="Nome da fase" value={newPhase.name} onChange={(e) => setNewPhase({...newPhase, name: e.target.value})} required />
-                    <Input placeholder="Dias" type="number" value={newPhase.estimated_days} onChange={(e) => setNewPhase({...newPhase, estimated_days: parseInt(e.target.value)})} required />
-                  </div>
-                  <Textarea placeholder="Descrição" value={newPhase.description} onChange={(e) => setNewPhase({...newPhase, description: e.target.value})} required />
-                  <Button type="submit" size="sm"><Plus className="w-4 h-4 mr-2" />Adicionar Fase</Button>
-                </form>
+          {/* Sectors Column */}
+          <div className="lg:col-span-2 space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">Setores e Processos</h2>
+            
+            {sectors.length === 0 ? (
+              <Card className="p-8 text-center">
+                <Package className="w-12 h-12 mx-auto mb-4 text-slate-300" />
+                <p className="text-slate-600 mb-4">Nenhum setor configurado ainda</p>
+                <Button onClick={handleImportTemplate} className="bg-blue-600 hover:bg-blue-700">
+                  <Package className="w-4 h-4 mr-2" />
+                  Importar Template Padrão
+                </Button>
+              </Card>
+            ) : (
+              sectors.sort((a, b) => a.order - b.order).map((sector) => {
+                const SectorIcon = SECTOR_ICONS[sector.sector_type] || Hammer;
+                const colors = SECTOR_COLORS[sector.sector_type] || SECTOR_COLORS.obra;
+                const isExpanded = expandedSectors[sector.sector_id];
 
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                  <SortableContext items={phases.map(p => p.phase_id)} strategy={verticalListSortingStrategy}>
-                    {phases.map((phase) => (
-                      <SortablePhase key={phase.phase_id} phase={phase} onUpdate={handleUpdatePhase} onDelete={handleDeletePhase} />
-                    ))}
-                  </SortableContext>
-                </DndContext>
-              </CardContent>
-            </Card>
+                return (
+                  <Card key={sector.sector_id} className={`overflow-hidden border-l-4 ${colors.border}`}>
+                    {/* Sector Header */}
+                    <div 
+                      className="p-4 cursor-pointer hover:bg-slate-50 transition-colors flex items-center justify-between"
+                      onClick={() => toggleSector(sector.sector_id)}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 ${colors.bg} rounded-lg flex items-center justify-center`}>
+                          <SectorIcon className="w-5 h-5 text-white" />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-lg text-slate-900">{sector.name}</h3>
+                          <p className="text-sm text-slate-500">{sector.processes?.length || 0} processos</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAddProcessDialog({ open: true, sectorId: sector.sector_id });
+                          }}
+                        >
+                          <Plus className="w-4 h-4 mr-1" />
+                          Processo
+                        </Button>
+                        {isExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
+                      </div>
+                    </div>
+
+                    {/* Processes */}
+                    {isExpanded && (
+                      <div className={`${colors.light} p-4 space-y-3`}>
+                        {sector.processes?.sort((a, b) => a.order - b.order).map((process) => {
+                          const isProcessExpanded = expandedProcesses[process.process_id] !== false;
+
+                          return (
+                            <div key={process.process_id} className="bg-white rounded-lg border border-slate-200">
+                              {/* Process Header */}
+                              <div className="p-3 flex items-center justify-between">
+                                <div 
+                                  className="flex items-center gap-2 flex-1 cursor-pointer"
+                                  onClick={() => toggleProcess(process.process_id)}
+                                >
+                                  {isProcessExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                  <div>
+                                    <h4 className="font-semibold text-slate-900">{process.name}</h4>
+                                    <p className="text-xs text-slate-500">{process.description}</p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setAddStepDialog({ 
+                                      open: true, 
+                                      sectorId: sector.sector_id, 
+                                      processId: process.process_id 
+                                    })}
+                                  >
+                                    <Plus className="w-4 h-4" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-red-600 hover:text-red-700"
+                                    onClick={() => handleDeleteProcess(sector.sector_id, process.process_id)}
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </div>
+                              </div>
+
+                              {/* Steps */}
+                              {isProcessExpanded && process.steps?.length > 0 && (
+                                <div className="border-t border-slate-100 p-3 bg-slate-50 space-y-2">
+                                  {process.steps.sort((a, b) => a.order - b.order).map((step) => (
+                                    <div 
+                                      key={step.step_id} 
+                                      className="flex items-center gap-3 p-2 bg-white rounded border border-slate-100"
+                                    >
+                                      <div className="flex-1">
+                                        <p className="text-sm font-medium text-slate-900">{step.name}</p>
+                                        <p className="text-xs text-slate-500">{step.description} • {step.estimated_days} dias</p>
+                                      </div>
+                                      <Select 
+                                        value={step.status} 
+                                        onValueChange={(val) => handleUpdateStepStatus(sector.sector_id, process.process_id, step.step_id, val)}
+                                      >
+                                        <SelectTrigger className="w-32 h-8">
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="pending">Pendente</SelectItem>
+                                          <SelectItem value="in_progress">Em Andamento</SelectItem>
+                                          <SelectItem value="completed">Concluído</SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="text-red-600 hover:text-red-700"
+                                        onClick={() => handleDeleteStep(sector.sector_id, process.process_id, step.step_id)}
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </Button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })
+            )}
           </div>
 
+          {/* Files Column */}
           <div>
             <Card>
               <CardHeader>
@@ -273,27 +396,103 @@ const AdminProjectDetail = () => {
                         href={`${process.env.REACT_APP_BACKEND_URL}${file.file_path}`} 
                         target="_blank" 
                         rel="noopener noreferrer" 
-                        className="flex-1"
+                        className="flex-1 flex items-center gap-2"
                       >
-                        <p className="text-sm font-medium">{file.filename}</p>
-                        <p className="text-xs text-slate-600">{new Date(file.uploaded_at).toLocaleDateString('pt-BR')}</p>
+                        <FileText className="w-4 h-4 text-slate-500" />
+                        <div>
+                          <p className="text-sm font-medium">{file.filename}</p>
+                          <p className="text-xs text-slate-500">{new Date(file.uploaded_at).toLocaleDateString('pt-BR')}</p>
+                        </div>
                       </a>
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => handleDeleteFile(file.file_id, file.filename)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity text-red-600 hover:text-red-700 hover:bg-red-50"
-                        data-testid={`delete-file-${file.file_id}`}
+                        className="opacity-0 group-hover:opacity-100 text-red-600 hover:text-red-700"
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
                   ))}
+                  {files.length === 0 && (
+                    <p className="text-center text-slate-500 py-4 text-sm">Nenhum arquivo</p>
+                  )}
                 </div>
               </CardContent>
             </Card>
           </div>
         </div>
+
+        {/* Add Process Dialog */}
+        <Dialog open={addProcessDialog.open} onOpenChange={(open) => setAddProcessDialog({ open, sectorId: null })}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Adicionar Processo</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-4">
+              <div>
+                <Label>Nome do Processo</Label>
+                <Input 
+                  value={newProcess.name} 
+                  onChange={(e) => setNewProcess({ ...newProcess, name: e.target.value })}
+                  placeholder="Ex: Instalação Elétrica"
+                />
+              </div>
+              <div>
+                <Label>Descrição</Label>
+                <Textarea 
+                  value={newProcess.description} 
+                  onChange={(e) => setNewProcess({ ...newProcess, description: e.target.value })}
+                  placeholder="Descrição do processo..."
+                  rows={2}
+                />
+              </div>
+              <Button onClick={handleAddProcess} className="w-full">
+                Adicionar Processo
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Add Step Dialog */}
+        <Dialog open={addStepDialog.open} onOpenChange={(open) => setAddStepDialog({ open, sectorId: null, processId: null })}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Adicionar Fase</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-4">
+              <div>
+                <Label>Nome da Fase</Label>
+                <Input 
+                  value={newStep.name} 
+                  onChange={(e) => setNewStep({ ...newStep, name: e.target.value })}
+                  placeholder="Ex: Compra do Material"
+                />
+              </div>
+              <div>
+                <Label>Descrição</Label>
+                <Textarea 
+                  value={newStep.description} 
+                  onChange={(e) => setNewStep({ ...newStep, description: e.target.value })}
+                  placeholder="Descrição da fase..."
+                  rows={2}
+                />
+              </div>
+              <div>
+                <Label>Dias Estimados</Label>
+                <Input 
+                  type="number"
+                  min="1"
+                  value={newStep.estimated_days} 
+                  onChange={(e) => setNewStep({ ...newStep, estimated_days: parseInt(e.target.value) || 1 })}
+                />
+              </div>
+              <Button onClick={handleAddStep} className="w-full">
+                Adicionar Fase
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

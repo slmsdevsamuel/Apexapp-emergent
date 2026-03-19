@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ClientSidebar } from '@/components/layout/ClientSidebar';
+import { ClientMobileBottomNav } from '@/components/layout/MobileNav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -111,7 +112,8 @@ const ClientSupport = () => {
   return (
     <div className="flex min-h-screen bg-slate-50">
       <ClientSidebar />
-      <div className="flex-1 md:ml-64 p-8">
+      <ClientMobileBottomNav />
+      <div className="flex-1 md:ml-64 p-4 md:p-8 pb-24 md:pb-8">
         <div className="mb-8 flex justify-between items-center">
           <div>
             <h1 className="text-4xl font-bold text-slate-900 mb-2" data-testid="support-page-title">Central de Suporte</h1>

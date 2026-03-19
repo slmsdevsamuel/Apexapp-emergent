@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
+import { AdminMobileBottomNav } from '@/components/layout/MobileNav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FolderKanban, Users, Ticket, TrendingUp } from 'lucide-react';
 import { statsAPI, projectsAPI, ticketsAPI } from '@/utils/api';
@@ -66,9 +67,10 @@ const AdminDashboard = () => {
   return (
     <div className="flex min-h-screen bg-slate-50">
       <AdminSidebar />
+      <AdminMobileBottomNav />
       
       <div className="flex-1 md:ml-64">
-        <div className="p-8">
+        <div className="p-4 md:p-8 pb-24 md:pb-8">
           {/* Header */}
           <div className="mb-8">
             <h1 className="text-4xl font-bold text-slate-900 mb-2" data-testid="dashboard-title">

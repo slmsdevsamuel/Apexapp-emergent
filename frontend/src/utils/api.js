@@ -64,6 +64,19 @@ export const projectsAPI = {
     return api.post(`/projects/${id}/files`, formData);
   },
   deleteFile: (fileId) => api.delete(`/files/${fileId}`),
+  // New Sectors API
+  getSectors: (id) => api.get(`/projects/${id}/sectors`),
+  importSectorsTemplate: (id) => api.post(`/projects/${id}/import-sectors-template`),
+  updateStepStatus: (projectId, sectorId, processId, stepId, status) => 
+    api.put(`/projects/${projectId}/sectors/${sectorId}/processes/${processId}/steps/${stepId}?status=${status}`),
+  addProcess: (projectId, sectorId, data) => 
+    api.post(`/projects/${projectId}/sectors/${sectorId}/processes`, data),
+  addStep: (projectId, sectorId, processId, data) => 
+    api.post(`/projects/${projectId}/sectors/${sectorId}/processes/${processId}/steps`, data),
+  deleteProcess: (projectId, sectorId, processId) => 
+    api.delete(`/projects/${projectId}/sectors/${sectorId}/processes/${processId}`),
+  deleteStep: (projectId, sectorId, processId, stepId) => 
+    api.delete(`/projects/${projectId}/sectors/${sectorId}/processes/${processId}/steps/${stepId}`),
 };
 
 // Project Template
@@ -71,6 +84,13 @@ export const templateAPI = {
   get: () => api.get('/project-template'),
   update: (phases) => api.put('/project-template', phases),
   reset: () => api.post('/project-template/reset'),
+};
+
+// Sectors Template
+export const sectorsTemplateAPI = {
+  get: () => api.get('/sectors-template'),
+  update: (sectors) => api.put('/sectors-template', sectors),
+  reset: () => api.post('/sectors-template/reset'),
 };
 
 // Phases
