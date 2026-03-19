@@ -6,101 +6,52 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { templateAPI } from '@/utils/api';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { sectorsTemplateAPI } from '@/utils/api';
 import { toast } from 'sonner';
-import { Plus, GripVertical, Trash2, RotateCcw, Save } from 'lucide-react';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { 
+  Plus, 
+  Trash2, 
+  RotateCcw, 
+  Save, 
+  ChevronDown, 
+  ChevronRight,
+  Hammer,
+  Sofa,
+  Eye,
+  Megaphone,
+  GripVertical
+} from 'lucide-react';
 
-const SortablePhase = ({ phase, index, onUpdate, onDelete }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-  } = useSortable({ id: index });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
-  return (
-    <div ref={setNodeRef} style={style} className="bg-white border border-slate-200 rounded-lg p-4 mb-3" data-testid={`template-phase-${index}`}>
-      <div className="flex items-start gap-3">
-        <div {...attributes} {...listeners} className="cursor-grab mt-1">
-          <GripVertical className="w-5 h-5 text-slate-400" />
-        </div>
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-4">
-            <Label className="text-xs">Nome da Fase</Label>
-            <Input
-              value={phase.name}
-              onChange={(e) => onUpdate(index, { ...phase, name: e.target.value })}
-              placeholder="Ex: Elétrica"
-            />
-          </div>
-          <div className="md:col-span-5">
-            <Label className="text-xs">Descrição</Label>
-            <Textarea
-              value={phase.description}
-              onChange={(e) => onUpdate(index, { ...phase, description: e.target.value })}
-              placeholder="Descrição detalhada"
-              rows={1}
-            />
-          </div>
-          <div className="md:col-span-2">
-            <Label className="text-xs">Dias Estimados</Label>
-            <Input
-              type="number"
-              min="1"
-              value={phase.estimated_days}
-              onChange={(e) => onUpdate(index, { ...phase, estimated_days: parseInt(e.target.value) || 1 })}
-            />
-          </div>
-          <div className="md:col-span-1 flex items-end">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onDelete(index)}
-              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-            >
-              <Trash2 className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+const SECTOR_ICONS = {
+  obra: Hammer,
+  movelaria: Sofa,
+  visual: Eye,
+  marketing: Megaphone,
 };
 
-const AdminProjectTemplate = () => {
-  const [template, setTemplate] = useState(null);
-  const [phases, setPhases] = useState([]);
+const SECTOR_COLORS = {
+  obra: { bg: 'bg-orange-500', light: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-300' },
+  movelaria: { bg: 'bg-amber-500', light: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-300' },
+  visual: { bg: 'bg-purple-500', light: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-300' },
+  marketing: { bg: 'bg-blue-500', light: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-300' },
+};
+
+const ProjectTemplate = () => {
+  const [sectors, setSectors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
+  const [expandedSectors, setExpandedSectors] = useState({});
+  const [expandedProcesses, setExpandedProcesses] = useState({});
+  
+  // Dialog states
+  const [addProcessDialog, setAddProcessDialog] = useState({ open: false, sectorIndex: null });
+  const [addStepDialog, setAddStepDialog] = useState({ open: false, sectorIndex: null, processIndex: null });
+  const [editProcessDialog, setEditProcessDialog] = useState({ open: false, sectorIndex: null, processIndex: null, data: null });
+  const [editStepDialog, setEditStepDialog] = useState({ open: false, sectorIndex: null, processIndex: null, stepIndex: null, data: null });
+  
+  const [newProcess, setNewProcess] = useState({ name: '', description: '' });
+  const [newStep, setNewStep] = useState({ name: '', description: '', estimated_days: 1 });
 
   useEffect(() => {
     loadTemplate();
@@ -108,9 +59,13 @@ const AdminProjectTemplate = () => {
 
   const loadTemplate = async () => {
     try {
-      const response = await templateAPI.get();
-      setTemplate(response.data);
-      setPhases(response.data.phases || []);
+      const res = await sectorsTemplateAPI.get();
+      setSectors(res.data.sectors || []);
+      
+      // Auto-expand all sectors
+      const expanded = {};
+      res.data.sectors?.forEach((s, i) => { expanded[i] = true; });
+      setExpandedSectors(expanded);
     } catch (error) {
       toast.error('Erro ao carregar template');
     } finally {
@@ -118,51 +73,11 @@ const AdminProjectTemplate = () => {
     }
   };
 
-  const handleAddPhase = () => {
-    const newPhase = {
-      name: '',
-      description: '',
-      estimated_days: 1,
-      status: 'pending'
-    };
-    setPhases([...phases, newPhase]);
-  };
-
-  const handleUpdatePhase = (index, updatedPhase) => {
-    const newPhases = [...phases];
-    newPhases[index] = updatedPhase;
-    setPhases(newPhases);
-  };
-
-  const handleDeletePhase = (index) => {
-    const newPhases = phases.filter((_, i) => i !== index);
-    setPhases(newPhases);
-  };
-
-  const handleDragEnd = (event) => {
-    const { active, over } = event;
-    if (active.id !== over.id) {
-      setPhases((items) => {
-        const oldIndex = active.id;
-        const newIndex = over.id;
-        return arrayMove(items, oldIndex, newIndex);
-      });
-    }
-  };
-
   const handleSave = async () => {
-    // Validate
-    const emptyPhases = phases.filter(p => !p.name || !p.description);
-    if (emptyPhases.length > 0) {
-      toast.error('Todas as fases devem ter nome e descrição');
-      return;
-    }
-
     setSaving(true);
     try {
-      await templateAPI.update(phases);
+      await sectorsTemplateAPI.update(sectors);
       toast.success('Template salvo com sucesso!');
-      loadTemplate();
     } catch (error) {
       toast.error('Erro ao salvar template');
     } finally {
@@ -171,23 +86,138 @@ const AdminProjectTemplate = () => {
   };
 
   const handleReset = async () => {
-    if (!window.confirm('Deseja resetar para o template padrão original? Esta ação não pode ser desfeita.')) {
+    if (!window.confirm('Deseja resetar o template para o padrão? Todas as alterações serão perdidas.')) {
       return;
     }
-
-    setSaving(true);
     try {
-      await templateAPI.reset();
-      toast.success('Template resetado com sucesso!');
+      await sectorsTemplateAPI.reset();
+      toast.success('Template resetado!');
       loadTemplate();
     } catch (error) {
       toast.error('Erro ao resetar template');
-    } finally {
-      setSaving(false);
     }
   };
 
-  const totalDays = phases.reduce((sum, phase) => sum + (phase.estimated_days || 0), 0);
+  const toggleSector = (index) => {
+    setExpandedSectors(prev => ({ ...prev, [index]: !prev[index] }));
+  };
+
+  const toggleProcess = (sectorIndex, processIndex) => {
+    const key = `${sectorIndex}-${processIndex}`;
+    setExpandedProcesses(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  // Add Process
+  const handleAddProcess = () => {
+    if (!newProcess.name.trim()) {
+      toast.error('Nome do processo é obrigatório');
+      return;
+    }
+    
+    const updatedSectors = [...sectors];
+    const maxOrder = Math.max(...(updatedSectors[addProcessDialog.sectorIndex].processes?.map(p => p.order) || [-1]), -1);
+    
+    updatedSectors[addProcessDialog.sectorIndex].processes = [
+      ...(updatedSectors[addProcessDialog.sectorIndex].processes || []),
+      {
+        name: newProcess.name,
+        description: newProcess.description,
+        order: maxOrder + 1,
+        steps: []
+      }
+    ];
+    
+    setSectors(updatedSectors);
+    setAddProcessDialog({ open: false, sectorIndex: null });
+    setNewProcess({ name: '', description: '' });
+    toast.success('Processo adicionado!');
+  };
+
+  // Add Step
+  const handleAddStep = () => {
+    if (!newStep.name.trim()) {
+      toast.error('Nome da fase é obrigatório');
+      return;
+    }
+    
+    const updatedSectors = [...sectors];
+    const process = updatedSectors[addStepDialog.sectorIndex].processes[addStepDialog.processIndex];
+    const maxOrder = Math.max(...(process.steps?.map(s => s.order) || [-1]), -1);
+    
+    process.steps = [
+      ...(process.steps || []),
+      {
+        name: newStep.name,
+        description: newStep.description,
+        estimated_days: newStep.estimated_days,
+        order: maxOrder + 1,
+        status: 'pending'
+      }
+    ];
+    
+    setSectors(updatedSectors);
+    setAddStepDialog({ open: false, sectorIndex: null, processIndex: null });
+    setNewStep({ name: '', description: '', estimated_days: 1 });
+    toast.success('Fase adicionada!');
+  };
+
+  // Delete Process
+  const handleDeleteProcess = (sectorIndex, processIndex) => {
+    if (!window.confirm('Deseja deletar este processo e todas as suas fases?')) return;
+    
+    const updatedSectors = [...sectors];
+    updatedSectors[sectorIndex].processes.splice(processIndex, 1);
+    setSectors(updatedSectors);
+    toast.success('Processo deletado!');
+  };
+
+  // Delete Step
+  const handleDeleteStep = (sectorIndex, processIndex, stepIndex) => {
+    if (!window.confirm('Deseja deletar esta fase?')) return;
+    
+    const updatedSectors = [...sectors];
+    updatedSectors[sectorIndex].processes[processIndex].steps.splice(stepIndex, 1);
+    setSectors(updatedSectors);
+    toast.success('Fase deletada!');
+  };
+
+  // Edit Process
+  const handleEditProcess = () => {
+    const updatedSectors = [...sectors];
+    updatedSectors[editProcessDialog.sectorIndex].processes[editProcessDialog.processIndex] = {
+      ...updatedSectors[editProcessDialog.sectorIndex].processes[editProcessDialog.processIndex],
+      name: editProcessDialog.data.name,
+      description: editProcessDialog.data.description
+    };
+    setSectors(updatedSectors);
+    setEditProcessDialog({ open: false, sectorIndex: null, processIndex: null, data: null });
+    toast.success('Processo atualizado!');
+  };
+
+  // Edit Step
+  const handleEditStep = () => {
+    const updatedSectors = [...sectors];
+    updatedSectors[editStepDialog.sectorIndex].processes[editStepDialog.processIndex].steps[editStepDialog.stepIndex] = {
+      ...updatedSectors[editStepDialog.sectorIndex].processes[editStepDialog.processIndex].steps[editStepDialog.stepIndex],
+      name: editStepDialog.data.name,
+      description: editStepDialog.data.description,
+      estimated_days: editStepDialog.data.estimated_days
+    };
+    setSectors(updatedSectors);
+    setEditStepDialog({ open: false, sectorIndex: null, processIndex: null, stepIndex: null, data: null });
+    toast.success('Fase atualizada!');
+  };
+
+  // Calculate stats
+  const totalProcesses = sectors.reduce((acc, s) => acc + (s.processes?.length || 0), 0);
+  const totalSteps = sectors.reduce((acc, s) => 
+    acc + (s.processes?.reduce((acc2, p) => acc2 + (p.steps?.length || 0), 0) || 0), 0
+  );
+  const totalDays = sectors.reduce((acc, s) => 
+    acc + (s.processes?.reduce((acc2, p) => 
+      acc2 + (p.steps?.reduce((acc3, st) => acc3 + (st.estimated_days || 0), 0) || 0), 0
+    ) || 0), 0
+  );
 
   if (loading) {
     return (
@@ -206,110 +236,382 @@ const AdminProjectTemplate = () => {
       <AdminSidebar />
       <AdminMobileBottomNav />
       <div className="flex-1 md:ml-64 p-4 md:p-8 pb-24 md:pb-8">
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-slate-900 mb-2" data-testid="template-page-title">
-            Editar Projeto Padrão
-          </h1>
-          <p className="text-slate-600">
-            Configure as fases que serão importadas automaticamente nos novos projetos
-          </p>
+        {/* Header */}
+        <div className="mb-6 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
+          <div>
+            <h1 className="text-2xl md:text-4xl font-bold text-slate-900 mb-2" data-testid="template-title">
+              Editar Projeto Padrão
+            </h1>
+            <p className="text-slate-600">Configure os setores, processos e fases que serão importados nos novos projetos</p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleReset} data-testid="reset-template-btn">
+              <RotateCcw className="w-4 h-4 mr-2" />
+              Resetar
+            </Button>
+            <Button onClick={handleSave} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700" data-testid="save-template-btn">
+              <Save className="w-4 h-4 mr-2" />
+              {saving ? 'Salvando...' : 'Salvar Template'}
+            </Button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-6">
+        {/* Stats */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
           <Card>
-            <CardContent className="p-6">
-              <p className="text-sm text-slate-600 mb-1">Total de Fases</p>
-              <p className="text-3xl font-bold text-blue-600">{phases.length}</p>
+            <CardContent className="p-4">
+              <p className="text-sm text-slate-600">Setores</p>
+              <p className="text-2xl font-bold text-slate-900">{sectors.length}</p>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-6">
-              <p className="text-sm text-slate-600 mb-1">Duração Total</p>
-              <p className="text-3xl font-bold text-emerald-600">{totalDays} dias</p>
+            <CardContent className="p-4">
+              <p className="text-sm text-slate-600">Total de Processos</p>
+              <p className="text-2xl font-bold text-blue-600">{totalProcesses}</p>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-6">
-              <p className="text-sm text-slate-600 mb-1">Duração Estimada</p>
-              <p className="text-3xl font-bold text-blue-600">~{Math.ceil(totalDays / 30)} meses</p>
+            <CardContent className="p-4">
+              <p className="text-sm text-slate-600">Total de Fases</p>
+              <p className="text-2xl font-bold text-emerald-600">{totalSteps}</p>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-6 flex items-center justify-center">
-              <Button
-                onClick={handleReset}
-                variant="outline"
-                className="w-full text-slate-600"
-                data-testid="reset-template-button"
-              >
-                <RotateCcw className="w-4 h-4 mr-2" />
-                Resetar
-              </Button>
+            <CardContent className="p-4">
+              <p className="text-sm text-slate-600">Duração Estimada</p>
+              <p className="text-2xl font-bold text-orange-600">{totalDays} dias</p>
             </CardContent>
           </Card>
         </div>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Fases do Projeto Padrão</CardTitle>
-            <div className="flex gap-2">
-              <Button onClick={handleAddPhase} variant="outline" data-testid="add-phase-button">
-                <Plus className="w-4 h-4 mr-2" />
-                Adicionar Fase
-              </Button>
-              <Button
-                onClick={handleSave}
-                disabled={saving}
-                className="bg-emerald-600 hover:bg-emerald-700"
-                data-testid="save-template-button"
-              >
-                <Save className="w-4 h-4 mr-2" />
-                {saving ? 'Salvando...' : 'Salvar Template'}
+        {/* Sectors */}
+        <div className="space-y-4">
+          {sectors.map((sector, sectorIndex) => {
+            const SectorIcon = SECTOR_ICONS[sector.sector_type] || Hammer;
+            const colors = SECTOR_COLORS[sector.sector_type] || SECTOR_COLORS.obra;
+            const isExpanded = expandedSectors[sectorIndex];
+
+            return (
+              <Card key={sectorIndex} className={`overflow-hidden border-l-4 ${colors.border}`} data-testid={`sector-${sector.sector_type}`}>
+                {/* Sector Header */}
+                <div 
+                  className="p-4 cursor-pointer hover:bg-slate-50 transition-colors flex items-center justify-between"
+                  onClick={() => toggleSector(sectorIndex)}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 ${colors.bg} rounded-lg flex items-center justify-center`}>
+                      <SectorIcon className="w-5 h-5 text-white" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-lg text-slate-900">{sector.name}</h3>
+                      <p className="text-sm text-slate-500">
+                        {sector.processes?.length || 0} processos • {' '}
+                        {sector.processes?.reduce((acc, p) => acc + (p.steps?.length || 0), 0) || 0} fases
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAddProcessDialog({ open: true, sectorIndex });
+                      }}
+                      data-testid={`add-process-${sector.sector_type}`}
+                    >
+                      <Plus className="w-4 h-4 mr-1" />
+                      Processo
+                    </Button>
+                    {isExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
+                  </div>
+                </div>
+
+                {/* Processes */}
+                {isExpanded && (
+                  <div className={`${colors.light} p-4 space-y-3`}>
+                    {(!sector.processes || sector.processes.length === 0) ? (
+                      <p className="text-center text-slate-500 py-4">Nenhum processo neste setor</p>
+                    ) : (
+                      sector.processes.sort((a, b) => a.order - b.order).map((process, processIndex) => {
+                        const processKey = `${sectorIndex}-${processIndex}`;
+                        const isProcessExpanded = expandedProcesses[processKey] !== false;
+
+                        return (
+                          <div key={processIndex} className="bg-white rounded-lg border border-slate-200">
+                            {/* Process Header */}
+                            <div className="p-3 flex items-center justify-between">
+                              <div 
+                                className="flex items-center gap-2 flex-1 cursor-pointer"
+                                onClick={() => toggleProcess(sectorIndex, processIndex)}
+                              >
+                                <GripVertical className="w-4 h-4 text-slate-400" />
+                                {isProcessExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                <div className="flex-1">
+                                  <h4 className="font-semibold text-slate-900">{process.name}</h4>
+                                  <p className="text-xs text-slate-500">{process.description}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <span className="text-xs text-slate-500 mr-2">
+                                  {process.steps?.length || 0} fases
+                                </span>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setAddStepDialog({ 
+                                    open: true, 
+                                    sectorIndex, 
+                                    processIndex 
+                                  })}
+                                  title="Adicionar fase"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setEditProcessDialog({
+                                    open: true,
+                                    sectorIndex,
+                                    processIndex,
+                                    data: { name: process.name, description: process.description }
+                                  })}
+                                  title="Editar processo"
+                                  className="text-blue-600 hover:text-blue-700"
+                                >
+                                  Editar
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-red-600 hover:text-red-700"
+                                  onClick={() => handleDeleteProcess(sectorIndex, processIndex)}
+                                  title="Deletar processo"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </div>
+
+                            {/* Steps */}
+                            {isProcessExpanded && process.steps && process.steps.length > 0 && (
+                              <div className="border-t border-slate-100 p-3 bg-slate-50 space-y-2">
+                                {process.steps.sort((a, b) => a.order - b.order).map((step, stepIndex) => (
+                                  <div 
+                                    key={stepIndex} 
+                                    className="flex items-center gap-3 p-3 bg-white rounded border border-slate-200"
+                                  >
+                                    <GripVertical className="w-4 h-4 text-slate-400" />
+                                    <div className="flex-1">
+                                      <p className="text-sm font-medium text-slate-900">{step.name}</p>
+                                      <p className="text-xs text-slate-500">{step.description}</p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs px-2 py-1 bg-slate-100 rounded text-slate-600">
+                                        {step.estimated_days} dias
+                                      </span>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => setEditStepDialog({
+                                          open: true,
+                                          sectorIndex,
+                                          processIndex,
+                                          stepIndex,
+                                          data: { 
+                                            name: step.name, 
+                                            description: step.description,
+                                            estimated_days: step.estimated_days
+                                          }
+                                        })}
+                                        className="text-blue-600 hover:text-blue-700 text-xs"
+                                      >
+                                        Editar
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="text-red-600 hover:text-red-700"
+                                        onClick={() => handleDeleteStep(sectorIndex, processIndex, stepIndex)}
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+
+        {/* Add Process Dialog */}
+        <Dialog open={addProcessDialog.open} onOpenChange={(open) => setAddProcessDialog({ open, sectorIndex: null })}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Adicionar Processo</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-4">
+              <div>
+                <Label>Nome do Processo *</Label>
+                <Input 
+                  value={newProcess.name} 
+                  onChange={(e) => setNewProcess({ ...newProcess, name: e.target.value })}
+                  placeholder="Ex: Instalação Elétrica"
+                />
+              </div>
+              <div>
+                <Label>Descrição</Label>
+                <Textarea 
+                  value={newProcess.description} 
+                  onChange={(e) => setNewProcess({ ...newProcess, description: e.target.value })}
+                  placeholder="Descrição do processo..."
+                  rows={2}
+                />
+              </div>
+              <Button onClick={handleAddProcess} className="w-full">
+                Adicionar Processo
               </Button>
             </div>
-          </CardHeader>
-          <CardContent>
-            {phases.length === 0 ? (
-              <div className="text-center py-12 text-slate-500">
-                <p>Nenhuma fase configurada</p>
-                <Button onClick={handleAddPhase} variant="outline" className="mt-4">
-                  <Plus className="w-4 h-4 mr-2" />
-                  Adicionar Primeira Fase
+          </DialogContent>
+        </Dialog>
+
+        {/* Add Step Dialog */}
+        <Dialog open={addStepDialog.open} onOpenChange={(open) => setAddStepDialog({ open, sectorIndex: null, processIndex: null })}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Adicionar Fase</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-4">
+              <div>
+                <Label>Nome da Fase *</Label>
+                <Input 
+                  value={newStep.name} 
+                  onChange={(e) => setNewStep({ ...newStep, name: e.target.value })}
+                  placeholder="Ex: Compra do Material"
+                />
+              </div>
+              <div>
+                <Label>Descrição</Label>
+                <Textarea 
+                  value={newStep.description} 
+                  onChange={(e) => setNewStep({ ...newStep, description: e.target.value })}
+                  placeholder="Descrição da fase..."
+                  rows={2}
+                />
+              </div>
+              <div>
+                <Label>Dias Estimados</Label>
+                <Input 
+                  type="number"
+                  min="1"
+                  value={newStep.estimated_days} 
+                  onChange={(e) => setNewStep({ ...newStep, estimated_days: parseInt(e.target.value) || 1 })}
+                />
+              </div>
+              <Button onClick={handleAddStep} className="w-full">
+                Adicionar Fase
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Process Dialog */}
+        <Dialog open={editProcessDialog.open} onOpenChange={(open) => !open && setEditProcessDialog({ open: false, sectorIndex: null, processIndex: null, data: null })}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Editar Processo</DialogTitle>
+            </DialogHeader>
+            {editProcessDialog.data && (
+              <div className="space-y-4 mt-4">
+                <div>
+                  <Label>Nome do Processo *</Label>
+                  <Input 
+                    value={editProcessDialog.data.name} 
+                    onChange={(e) => setEditProcessDialog({ 
+                      ...editProcessDialog, 
+                      data: { ...editProcessDialog.data, name: e.target.value } 
+                    })}
+                  />
+                </div>
+                <div>
+                  <Label>Descrição</Label>
+                  <Textarea 
+                    value={editProcessDialog.data.description} 
+                    onChange={(e) => setEditProcessDialog({ 
+                      ...editProcessDialog, 
+                      data: { ...editProcessDialog.data, description: e.target.value } 
+                    })}
+                    rows={2}
+                  />
+                </div>
+                <Button onClick={handleEditProcess} className="w-full">
+                  Salvar Alterações
                 </Button>
               </div>
-            ) : (
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
-                <SortableContext
-                  items={phases.map((_, idx) => idx)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  {phases.map((phase, index) => (
-                    <SortablePhase
-                      key={index}
-                      phase={phase}
-                      index={index}
-                      onUpdate={handleUpdatePhase}
-                      onDelete={handleDeletePhase}
-                    />
-                  ))}
-                </SortableContext>
-              </DndContext>
             )}
-          </CardContent>
-        </Card>
+          </DialogContent>
+        </Dialog>
 
-        <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <p className="text-sm text-blue-800">
-            <strong>💡 Dica:</strong> Arraste as fases para reordená-las. As mudanças só serão aplicadas aos novos projetos após clicar em "Salvar Template".
-          </p>
-        </div>
+        {/* Edit Step Dialog */}
+        <Dialog open={editStepDialog.open} onOpenChange={(open) => !open && setEditStepDialog({ open: false, sectorIndex: null, processIndex: null, stepIndex: null, data: null })}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Editar Fase</DialogTitle>
+            </DialogHeader>
+            {editStepDialog.data && (
+              <div className="space-y-4 mt-4">
+                <div>
+                  <Label>Nome da Fase *</Label>
+                  <Input 
+                    value={editStepDialog.data.name} 
+                    onChange={(e) => setEditStepDialog({ 
+                      ...editStepDialog, 
+                      data: { ...editStepDialog.data, name: e.target.value } 
+                    })}
+                  />
+                </div>
+                <div>
+                  <Label>Descrição</Label>
+                  <Textarea 
+                    value={editStepDialog.data.description} 
+                    onChange={(e) => setEditStepDialog({ 
+                      ...editStepDialog, 
+                      data: { ...editStepDialog.data, description: e.target.value } 
+                    })}
+                    rows={2}
+                  />
+                </div>
+                <div>
+                  <Label>Dias Estimados</Label>
+                  <Input 
+                    type="number"
+                    min="1"
+                    value={editStepDialog.data.estimated_days} 
+                    onChange={(e) => setEditStepDialog({ 
+                      ...editStepDialog, 
+                      data: { ...editStepDialog.data, estimated_days: parseInt(e.target.value) || 1 } 
+                    })}
+                  />
+                </div>
+                <Button onClick={handleEditStep} className="w-full">
+                  Salvar Alterações
+                </Button>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
 };
 
-export default AdminProjectTemplate;
+export default ProjectTemplate;
