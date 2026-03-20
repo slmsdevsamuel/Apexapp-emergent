@@ -144,15 +144,28 @@ const AdminProjectDetail = () => {
     }
     
     try {
-      await projectsAPI.addProcess(projectId, addProcessDialog.sectorId, {
+      const response = await projectsAPI.addProcess(projectId, addProcessDialog.sectorId, {
         name: newProcess.name,
         description: newProcess.description,
         steps: []
       });
+      
+      // Update local state
+      setSectors(prevSectors => {
+        return prevSectors.map(sector => {
+          if (sector.sector_id === addProcessDialog.sectorId) {
+            return {
+              ...sector,
+              processes: [...(sector.processes || []), response.data]
+            };
+          }
+          return sector;
+        });
+      });
+      
       toast.success('Processo adicionado!');
       setAddProcessDialog({ open: false, sectorId: null });
       setNewProcess({ name: '', description: '' });
-      loadProject();
     } catch (error) {
       toast.error('Erro ao adicionar processo');
     }
@@ -165,11 +178,32 @@ const AdminProjectDetail = () => {
     }
     
     try {
-      await projectsAPI.addStep(projectId, addStepDialog.sectorId, addStepDialog.processId, newStep);
+      const response = await projectsAPI.addStep(projectId, addStepDialog.sectorId, addStepDialog.processId, newStep);
+      
+      // Update local state
+      setSectors(prevSectors => {
+        return prevSectors.map(sector => {
+          if (sector.sector_id === addStepDialog.sectorId) {
+            return {
+              ...sector,
+              processes: sector.processes.map(process => {
+                if (process.process_id === addStepDialog.processId) {
+                  return {
+                    ...process,
+                    steps: [...(process.steps || []), response.data]
+                  };
+                }
+                return process;
+              })
+            };
+          }
+          return sector;
+        });
+      });
+      
       toast.success('Fase adicionada!');
       setAddStepDialog({ open: false, sectorId: null, processId: null });
       setNewStep({ name: '', description: '', estimated_days: 1, status: 'pending' });
-      loadProject();
     } catch (error) {
       toast.error('Erro ao adicionar fase');
     }
@@ -182,11 +216,19 @@ const AdminProjectDetail = () => {
     }
     
     try {
-      await projectsAPI.createSector(projectId, newSector);
+      const response = await projectsAPI.createSector(projectId, {
+        sector_type: newSector.sector_type || 'custom',
+        name: newSector.name,
+        icon: newSector.icon || null
+      });
+      
+      // Update local state and expand new sector
+      setSectors(prevSectors => [...prevSectors, response.data]);
+      setExpandedSectors(prev => ({ ...prev, [response.data.sector_id]: true }));
+      
       toast.success('Setor adicionado!');
       setAddSectorDialog(false);
-      setNewSector({ sector_type: 'obra', name: '' });
-      loadProject();
+      setNewSector({ sector_type: '', name: '', icon: '' });
     } catch (error) {
       toast.error('Erro ao adicionar setor');
     }
