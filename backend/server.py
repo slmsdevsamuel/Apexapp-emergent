@@ -643,6 +643,175 @@ async def delete_client(client_id: str, user: User = Depends(get_current_user)):
     
     return {"message": "Client deleted successfully"}
 
+# Update client profile (admin)
+class ClientProfileUpdate(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    status: Optional[str] = None
+    pharmacy_name: Optional[str] = None
+    address: Optional[str] = None
+    whatsapp: Optional[str] = None
+    description: Optional[str] = None
+
+@api_router.put("/clients/{client_id}/full")
+async def update_client_full(
+    client_id: str,
+    update_data: ClientProfileUpdate,
+    user: User = Depends(get_current_user)
+):
+    """Update client user and profile information"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Update user data
+    user_update = {}
+    if update_data.name:
+        user_update["name"] = update_data.name
+    if update_data.email:
+        existing = await db.users.find_one({"email": update_data.email, "user_id": {"$ne": client_id}})
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already in use")
+        user_update["email"] = update_data.email
+    if update_data.status:
+        user_update["status"] = update_data.status
+    
+    if user_update:
+        await db.users.update_one({"user_id": client_id}, {"$set": user_update})
+    
+    # Update profile data
+    profile_update = {}
+    if update_data.pharmacy_name:
+        profile_update["pharmacy_name"] = update_data.pharmacy_name
+    if update_data.address:
+        profile_update["address"] = update_data.address
+    if update_data.whatsapp:
+        profile_update["whatsapp"] = update_data.whatsapp
+    if update_data.description is not None:
+        profile_update["description"] = update_data.description
+    
+    if profile_update:
+        # Create profile if doesn't exist
+        existing_profile = await db.client_profiles.find_one({"user_id": client_id})
+        if existing_profile:
+            await db.client_profiles.update_one({"user_id": client_id}, {"$set": profile_update})
+        else:
+            profile_data = {
+                "user_id": client_id,
+                "pharmacy_name": update_data.pharmacy_name or "",
+                "address": update_data.address or "",
+                "whatsapp": update_data.whatsapp or "",
+                "description": update_data.description or "",
+                "completed_onboarding": True,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }
+            await db.client_profiles.insert_one(profile_data)
+    
+    # Return updated data
+    updated_user = await db.users.find_one({"user_id": client_id}, {"_id": 0, "password_hash": 0})
+    updated_profile = await db.client_profiles.find_one({"user_id": client_id}, {"_id": 0})
+    
+    return {
+        "user": User(**updated_user) if updated_user else None,
+        "profile": ClientProfile(**updated_profile) if updated_profile else None
+    }
+
+@api_router.post("/clients/{client_id}/logo")
+async def upload_client_logo(
+    client_id: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user)
+):
+    """Upload logo for a client (admin only)"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Save file
+    file_ext = Path(file.filename).suffix
+    filename = f"logo_{client_id}{file_ext}"
+    file_path = UPLOAD_DIR / filename
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    # Update profile
+    logo_url = f"/api/files/download/{filename}"
+    
+    # Create profile if doesn't exist
+    existing_profile = await db.client_profiles.find_one({"user_id": client_id})
+    if existing_profile:
+        await db.client_profiles.update_one(
+            {"user_id": client_id},
+            {"$set": {"logo_url": logo_url}}
+        )
+    else:
+        profile_data = {
+            "user_id": client_id,
+            "pharmacy_name": "",
+            "address": "",
+            "whatsapp": "",
+            "description": "",
+            "logo_url": logo_url,
+            "completed_onboarding": False,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.client_profiles.insert_one(profile_data)
+    
+    return {"logo_url": logo_url}
+
+# Admin profile photo
+@api_router.post("/admins/{admin_id}/photo")
+async def upload_admin_photo(
+    admin_id: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user)
+):
+    """Upload profile photo for an admin"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Save file
+    file_ext = Path(file.filename).suffix
+    filename = f"admin_photo_{admin_id}{file_ext}"
+    file_path = UPLOAD_DIR / filename
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    # Update admin user
+    photo_url = f"/api/files/download/{filename}"
+    await db.users.update_one(
+        {"user_id": admin_id},
+        {"$set": {"photo_url": photo_url}}
+    )
+    
+    return {"photo_url": photo_url}
+
+@api_router.put("/admins/{admin_id}")
+async def update_admin(
+    admin_id: str,
+    name: Optional[str] = None,
+    email: Optional[str] = None,
+    user: User = Depends(get_current_user)
+):
+    """Update admin information"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    update_data = {}
+    if name:
+        update_data["name"] = name
+    if email:
+        existing = await db.users.find_one({"email": email, "user_id": {"$ne": admin_id}})
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already in use")
+        update_data["email"] = email
+    
+    if update_data:
+        await db.users.update_one({"user_id": admin_id}, {"$set": update_data})
+    
+    updated_admin = await db.users.find_one({"user_id": admin_id}, {"_id": 0, "password_hash": 0})
+    return updated_admin
+
 # ===== PROJECT ROUTES =====
 
 # Default project template
@@ -1092,6 +1261,54 @@ async def import_sectors_template(project_id: str, user: User = Depends(get_curr
     )
     
     return {"message": f"{len(sectors_created)} setores importados com sucesso", "sectors": sectors_created}
+
+# Create new sector for a project
+class SectorCreate(BaseModel):
+    sector_type: str
+    name: str
+
+@api_router.post("/projects/{project_id}/sectors")
+async def create_sector(project_id: str, sector_data: SectorCreate, user: User = Depends(get_current_user)):
+    """Create a new sector for a project"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Get max order
+    existing_sectors = await db.project_sectors.find({"project_id": project_id}).to_list(100)
+    max_order = max([s.get("order", 0) for s in existing_sectors], default=-1)
+    
+    sector_id = f"sector_{uuid.uuid4().hex[:12]}"
+    sector = {
+        "sector_id": sector_id,
+        "project_id": project_id,
+        "sector_type": sector_data.sector_type,
+        "name": sector_data.name,
+        "order": max_order + 1,
+        "processes": [],
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.project_sectors.insert_one(sector)
+    sector.pop('_id', None)
+    
+    return sector
+
+@api_router.delete("/projects/{project_id}/sectors/{sector_id}")
+async def delete_sector(project_id: str, sector_id: str, user: User = Depends(get_current_user)):
+    """Delete a sector from a project"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    result = await db.project_sectors.delete_one({"sector_id": sector_id, "project_id": project_id})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Sector not found")
+    
+    return {"message": "Sector deleted successfully"}
 
 @api_router.put("/projects/{project_id}/sectors/{sector_id}/processes/{process_id}/steps/{step_id}")
 async def update_step_status(

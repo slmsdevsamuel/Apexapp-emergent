@@ -47,6 +47,12 @@ export const clientsAPI = {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     params: data
   }),
+  updateFull: (id, data) => api.put(`/clients/${id}/full`, data),
+  uploadLogo: (id, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post(`/clients/${id}/logo`, formData);
+  },
   delete: (id) => api.delete(`/clients/${id}`),
 };
 
@@ -69,6 +75,8 @@ export const projectsAPI = {
   deleteFile: (fileId) => api.delete(`/files/${fileId}`),
   // New Sectors API
   getSectors: (id) => api.get(`/projects/${id}/sectors`),
+  createSector: (id, data) => api.post(`/projects/${id}/sectors`, data),
+  deleteSector: (projectId, sectorId) => api.delete(`/projects/${projectId}/sectors/${sectorId}`),
   importSectorsTemplate: (id) => api.post(`/projects/${id}/import-sectors-template`),
   updateStepStatus: (projectId, sectorId, processId, stepId, status) => 
     api.put(`/projects/${projectId}/sectors/${sectorId}/processes/${processId}/steps/${stepId}?status=${status}`),
@@ -126,6 +134,12 @@ export const ticketsAPI = {
 export const adminsAPI = {
   getAll: () => api.get('/admins'),
   create: (data) => api.post('/admins', data),
+  update: (id, data) => api.put(`/admins/${id}`, null, { params: data }),
+  uploadPhoto: (id, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post(`/admins/${id}/photo`, formData);
+  },
   delete: (id) => api.delete(`/admins/${id}`),
 };
 

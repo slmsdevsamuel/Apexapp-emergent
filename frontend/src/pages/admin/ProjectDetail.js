@@ -51,8 +51,10 @@ const AdminProjectDetail = () => {
   // Dialog states
   const [addProcessDialog, setAddProcessDialog] = useState({ open: false, sectorId: null });
   const [addStepDialog, setAddStepDialog] = useState({ open: false, sectorId: null, processId: null });
+  const [addSectorDialog, setAddSectorDialog] = useState(false);
   const [newProcess, setNewProcess] = useState({ name: '', description: '' });
   const [newStep, setNewStep] = useState({ name: '', description: '', estimated_days: 1, status: 'pending' });
+  const [newSector, setNewSector] = useState({ sector_type: 'obra', name: '' });
 
   useEffect(() => {
     loadProject();
@@ -147,6 +149,37 @@ const AdminProjectDetail = () => {
     }
   };
 
+  const handleAddSector = async () => {
+    if (!newSector.name.trim()) {
+      toast.error('Nome do setor é obrigatório');
+      return;
+    }
+    
+    try {
+      await projectsAPI.createSector(projectId, newSector);
+      toast.success('Setor adicionado!');
+      setAddSectorDialog(false);
+      setNewSector({ sector_type: 'obra', name: '' });
+      loadProject();
+    } catch (error) {
+      toast.error('Erro ao adicionar setor');
+    }
+  };
+
+  const handleDeleteSector = async (sectorId, sectorName) => {
+    if (!window.confirm(`Deseja deletar o setor "${sectorName}" e todos os seus processos e fases?`)) {
+      return;
+    }
+    
+    try {
+      await projectsAPI.deleteSector(projectId, sectorId);
+      toast.success('Setor deletado!');
+      loadProject();
+    } catch (error) {
+      toast.error('Erro ao deletar setor');
+    }
+  };
+
   const handleDeleteProcess = async (sectorId, processId) => {
     if (!window.confirm('Deseja deletar este processo e todas as suas fases?')) return;
     
@@ -220,14 +253,24 @@ const AdminProjectDetail = () => {
               Início: {new Date(project?.start_date).toLocaleDateString('pt-BR')}
             </p>
           </div>
-          <Button
-            onClick={handleImportTemplate}
-            className="bg-blue-600 hover:bg-blue-700"
-            data-testid="import-template-button"
-          >
-            <Package className="w-4 h-4 mr-2" />
-            Importar Template Padrão
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => setAddSectorDialog(true)}
+              variant="outline"
+              data-testid="add-sector-button"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Novo Setor
+            </Button>
+            <Button
+              onClick={handleImportTemplate}
+              className="bg-blue-600 hover:bg-blue-700"
+              data-testid="import-template-button"
+            >
+              <Package className="w-4 h-4 mr-2" />
+              Importar Template Padrão
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -277,6 +320,17 @@ const AdminProjectDetail = () => {
                         >
                           <Plus className="w-4 h-4 mr-1" />
                           Processo
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteSector(sector.sector_id, sector.name);
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
                         </Button>
                         {isExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
                       </div>
@@ -489,6 +543,42 @@ const AdminProjectDetail = () => {
               </div>
               <Button onClick={handleAddStep} className="w-full">
                 Adicionar Fase
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Add Sector Dialog */}
+        <Dialog open={addSectorDialog} onOpenChange={setAddSectorDialog}>
+          <DialogContent className="bg-white">
+            <DialogHeader>
+              <DialogTitle className="text-slate-900">Adicionar Novo Setor</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-4">
+              <div>
+                <Label>Tipo do Setor</Label>
+                <Select value={newSector.sector_type} onValueChange={(value) => setNewSector({ ...newSector, sector_type: value })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="obra">Obra</SelectItem>
+                    <SelectItem value="movelaria">Movelaria</SelectItem>
+                    <SelectItem value="visual">Visual</SelectItem>
+                    <SelectItem value="marketing">Marketing</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Nome do Setor</Label>
+                <Input 
+                  value={newSector.name} 
+                  onChange={(e) => setNewSector({ ...newSector, name: e.target.value })}
+                  placeholder="Ex: Obra Principal"
+                />
+              </div>
+              <Button onClick={handleAddSector} className="w-full">
+                Adicionar Setor
               </Button>
             </div>
           </DialogContent>
