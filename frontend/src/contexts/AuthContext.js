@@ -2,7 +2,8 @@ import React, { createContext, useContext, useState, useCallback, useEffect } fr
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL + '/api';
+// Use relative URL for API calls - works with any domain
+const API_URL = '/api';
 
 const AuthContext = createContext(null);
 

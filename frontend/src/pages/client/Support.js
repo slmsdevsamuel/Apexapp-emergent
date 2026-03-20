@@ -267,7 +267,7 @@ const ClientSupport = () => {
                   <p className="text-slate-700 whitespace-pre-wrap">{selectedTicket.description}</p>
                   {selectedTicket.attachment_url && (
                     <a 
-                      href={`${process.env.REACT_APP_BACKEND_URL}${selectedTicket.attachment_url}`}
+                      href={selectedTicket.attachment_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-sm text-blue-600 hover:underline mt-2 inline-block"

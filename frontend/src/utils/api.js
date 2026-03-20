@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL + '/api';
+// Use relative URL for API calls - this works with any domain (preview or custom)
+// The /api prefix is handled by the ingress/nginx which routes to the backend
+const API_URL = '/api';
 
 const api = axios.create({
   baseURL: API_URL,

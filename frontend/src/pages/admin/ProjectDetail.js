@@ -393,7 +393,7 @@ const AdminProjectDetail = () => {
                   {files.map((file) => (
                     <div key={file.file_id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors group">
                       <a 
-                        href={`${process.env.REACT_APP_BACKEND_URL}${file.file_path}`} 
+                        href={file.file_path} 
                         target="_blank" 
                         rel="noopener noreferrer" 
                         className="flex-1 flex items-center gap-2"

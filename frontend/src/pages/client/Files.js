@@ -58,7 +58,7 @@ const ClientFiles = () => {
                     <p className="font-medium text-slate-900 truncate mb-1">{file.filename}</p>
                     <p className="text-xs text-slate-500 mb-3">{new Date(file.uploaded_at).toLocaleDateString('pt-BR')}</p>
                     <a
-                      href={`${process.env.REACT_APP_BACKEND_URL}/api/files/download/${file.filename}`}
+                      href={`/api/files/download/${file.filename}`}
                       download
                       target="_blank"
                       rel="noopener noreferrer"

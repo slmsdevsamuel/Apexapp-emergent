@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import axios from 'axios';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL + '/api';
+// Use relative URL for API calls - works with any domain
+const API_URL = '/api';
 
 export const AuthCallback = () => {
   const navigate = useNavigate();
