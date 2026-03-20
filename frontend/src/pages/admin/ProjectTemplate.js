@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminMobileBottomNav } from '@/components/layout/MobileNav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { sectorsTemplateAPI } from '@/utils/api';
+import { sectorsTemplateAPI, projectsAPI } from '@/utils/api';
 import { toast } from 'sonner';
 import { 
   Plus, 
@@ -21,7 +21,10 @@ import {
   Sofa,
   Eye,
   Megaphone,
-  GripVertical
+  GripVertical,
+  Upload,
+  Palette,
+  Image as ImageIcon
 } from 'lucide-react';
 
 const SECTOR_ICONS = {
@@ -38,12 +41,27 @@ const SECTOR_COLORS = {
   marketing: { bg: 'bg-blue-500', light: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-300' },
 };
 
+// Preset colors for custom sectors
+const COLOR_PRESETS = [
+  { name: 'Laranja', value: '#f97316' },
+  { name: 'Âmbar', value: '#f59e0b' },
+  { name: 'Roxo', value: '#a855f7' },
+  { name: 'Azul', value: '#3b82f6' },
+  { name: 'Verde', value: '#22c55e' },
+  { name: 'Rosa', value: '#ec4899' },
+  { name: 'Vermelho', value: '#ef4444' },
+  { name: 'Ciano', value: '#06b6d4' },
+  { name: 'Índigo', value: '#6366f1' },
+  { name: 'Cinza', value: '#6b7280' },
+];
+
 const ProjectTemplate = () => {
   const [sectors, setSectors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [expandedSectors, setExpandedSectors] = useState({});
   const [expandedProcesses, setExpandedProcesses] = useState({});
+  const iconInputRef = useRef(null);
   
   // Dialog states
   const [addProcessDialog, setAddProcessDialog] = useState({ open: false, sectorIndex: null });
@@ -54,7 +72,8 @@ const ProjectTemplate = () => {
   
   const [newProcess, setNewProcess] = useState({ name: '', description: '' });
   const [newStep, setNewStep] = useState({ name: '', description: '', estimated_days: 1 });
-  const [newSector, setNewSector] = useState({ sector_type: 'obra', name: '' });
+  const [newSector, setNewSector] = useState({ sector_type: '', name: '', icon_url: null, color: '#3b82f6' });
+  const [uploadingIcon, setUploadingIcon] = useState(false);
 
   useEffect(() => {
     loadTemplate();
@@ -190,19 +209,42 @@ const ProjectTemplate = () => {
       toast.error('Nome do setor é obrigatório');
       return;
     }
+    if (!newSector.sector_type.trim()) {
+      toast.error('Tipo do setor é obrigatório');
+      return;
+    }
     
     const maxOrder = Math.max(...sectors.map(s => s.order || 0), -1);
     const newSectorObj = {
       sector_type: newSector.sector_type,
       name: newSector.name,
+      icon_url: newSector.icon_url || null,
+      color: newSector.color || '#3b82f6',
       order: maxOrder + 1,
       processes: []
     };
     
     setSectors([...sectors, newSectorObj]);
     setAddSectorDialog(false);
-    setNewSector({ sector_type: 'obra', name: '' });
+    setNewSector({ sector_type: '', name: '', icon_url: null, color: '#3b82f6' });
     toast.success('Setor adicionado!');
+  };
+
+  // Handle icon upload for sector
+  const handleIconUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    setUploadingIcon(true);
+    try {
+      const response = await projectsAPI.uploadSectorIcon(file);
+      setNewSector({ ...newSector, icon_url: response.data.icon_url });
+      toast.success('Ícone enviado!');
+    } catch (error) {
+      toast.error('Erro ao enviar ícone');
+    } finally {
+      setUploadingIcon(false);
+    }
   };
 
   // Delete Sector
@@ -326,20 +368,37 @@ const ProjectTemplate = () => {
         <div className="space-y-4">
           {sectors.map((sector, sectorIndex) => {
             const SectorIcon = SECTOR_ICONS[sector.sector_type] || Hammer;
-            const colors = SECTOR_COLORS[sector.sector_type] || SECTOR_COLORS.obra;
+            const hasCustomColor = sector.color && sector.color.startsWith('#');
+            const colors = hasCustomColor ? null : (SECTOR_COLORS[sector.sector_type] || SECTOR_COLORS.obra);
             const isExpanded = expandedSectors[sectorIndex];
 
             return (
-              <Card key={sectorIndex} className={`overflow-hidden border-l-4 ${colors.border}`} data-testid={`sector-${sector.sector_type}`}>
+              <Card 
+                key={sectorIndex} 
+                className="overflow-hidden border-l-4" 
+                style={hasCustomColor ? { borderLeftColor: sector.color } : undefined}
+                data-testid={`sector-${sector.sector_type}`}
+              >
                 {/* Sector Header */}
                 <div 
                   className="p-4 cursor-pointer hover:bg-slate-50 transition-colors flex items-center justify-between"
                   onClick={() => toggleSector(sectorIndex)}
                 >
                   <div className="flex items-center gap-3">
-                    <div className={`w-10 h-10 ${colors.bg} rounded-lg flex items-center justify-center`}>
-                      <SectorIcon className="w-5 h-5 text-white" />
-                    </div>
+                    {sector.icon_url ? (
+                      <img 
+                        src={sector.icon_url} 
+                        alt={sector.name} 
+                        className="w-10 h-10 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <div 
+                        className={`w-10 h-10 rounded-lg flex items-center justify-center ${colors?.bg || ''}`}
+                        style={hasCustomColor ? { backgroundColor: sector.color } : undefined}
+                      >
+                        <SectorIcon className="w-5 h-5 text-white" />
+                      </div>
+                    )}
                     <div>
                       <h3 className="font-bold text-lg text-slate-900">{sector.name}</h3>
                       <p className="text-sm text-slate-500">
@@ -378,7 +437,10 @@ const ProjectTemplate = () => {
 
                 {/* Processes */}
                 {isExpanded && (
-                  <div className={`${colors.light} p-4 space-y-3`}>
+                  <div 
+                    className={`p-4 space-y-3 ${colors?.light || 'bg-slate-50'}`}
+                    style={hasCustomColor ? { backgroundColor: `${sector.color}15` } : undefined}
+                  >
                     {(!sector.processes || sector.processes.length === 0) ? (
                       <p className="text-center text-slate-500 py-4">Nenhum processo neste setor</p>
                     ) : (
@@ -660,35 +722,120 @@ const ProjectTemplate = () => {
         </Dialog>
 
         {/* Add Sector Dialog */}
-        <Dialog open={addSectorDialog} onOpenChange={setAddSectorDialog}>
-          <DialogContent className="bg-white">
+        <Dialog open={addSectorDialog} onOpenChange={(open) => {
+          setAddSectorDialog(open);
+          if (!open) setNewSector({ sector_type: '', name: '', icon_url: null, color: '#3b82f6' });
+        }}>
+          <DialogContent className="bg-white max-w-lg">
             <DialogHeader>
               <DialogTitle className="text-slate-900">Adicionar Novo Setor</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 mt-4">
               <div>
-                <Label>Tipo do Setor</Label>
-                <Select value={newSector.sector_type} onValueChange={(value) => setNewSector({ ...newSector, sector_type: value })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="obra">Obra</SelectItem>
-                    <SelectItem value="movelaria">Movelaria</SelectItem>
-                    <SelectItem value="visual">Visual</SelectItem>
-                    <SelectItem value="marketing">Marketing</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label>Tipo do Setor *</Label>
+                <Input 
+                  value={newSector.sector_type} 
+                  onChange={(e) => setNewSector({ ...newSector, sector_type: e.target.value })}
+                  placeholder="Ex: Obra, Movelaria, Elétrica, Hidráulica..."
+                />
+                <p className="text-xs text-slate-500 mt-1">Digite qualquer nome para o tipo de setor</p>
               </div>
               <div>
                 <Label>Nome do Setor *</Label>
                 <Input 
                   value={newSector.name} 
                   onChange={(e) => setNewSector({ ...newSector, name: e.target.value })}
-                  placeholder="Ex: Obra Principal"
+                  placeholder="Ex: Obra Principal, Reforma da Fachada..."
                 />
               </div>
-              <Button onClick={handleAddSector} className="w-full">
+              
+              {/* Color Picker */}
+              <div>
+                <Label className="flex items-center gap-2">
+                  <Palette className="w-4 h-4" />
+                  Cor do Setor
+                </Label>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {COLOR_PRESETS.map((color) => (
+                    <button
+                      key={color.value}
+                      type="button"
+                      onClick={() => setNewSector({ ...newSector, color: color.value })}
+                      className={`w-8 h-8 rounded-full border-2 transition-all ${
+                        newSector.color === color.value 
+                          ? 'border-slate-900 scale-110' 
+                          : 'border-transparent hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: color.value }}
+                      title={color.name}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 mt-2">
+                  <span className="text-sm text-slate-500">Ou escolha:</span>
+                  <input 
+                    type="color" 
+                    value={newSector.color} 
+                    onChange={(e) => setNewSector({ ...newSector, color: e.target.value })}
+                    className="w-10 h-8 rounded cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Icon Upload */}
+              <div>
+                <Label className="flex items-center gap-2">
+                  <ImageIcon className="w-4 h-4" />
+                  Ícone Personalizado (Opcional)
+                </Label>
+                <div className="flex items-center gap-3 mt-2">
+                  {newSector.icon_url ? (
+                    <div className="relative">
+                      <img 
+                        src={newSector.icon_url} 
+                        alt="Ícone" 
+                        className="w-12 h-12 rounded-lg object-cover border border-slate-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setNewSector({ ...newSector, icon_url: null })}
+                        className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white rounded-full text-xs hover:bg-red-600"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ) : (
+                    <div 
+                      className="w-12 h-12 rounded-lg flex items-center justify-center text-white"
+                      style={{ backgroundColor: newSector.color }}
+                    >
+                      <Hammer className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div>
+                    <input 
+                      type="file" 
+                      ref={iconInputRef}
+                      accept="image/*" 
+                      onChange={handleIconUpload} 
+                      className="hidden"
+                    />
+                    <Button 
+                      type="button"
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => iconInputRef.current?.click()}
+                      disabled={uploadingIcon}
+                    >
+                      <Upload className="w-4 h-4 mr-2" />
+                      {uploadingIcon ? 'Enviando...' : 'Enviar Ícone'}
+                    </Button>
+                    <p className="text-xs text-slate-500 mt-1">PNG, JPG ou SVG</p>
+                  </div>
+                </div>
+              </div>
+
+              <Button onClick={handleAddSector} className="w-full" disabled={uploadingIcon}>
                 Adicionar Setor
               </Button>
             </div>
