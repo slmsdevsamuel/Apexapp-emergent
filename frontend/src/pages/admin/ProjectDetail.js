@@ -241,8 +241,15 @@ const AdminProjectDetail = () => {
     
     try {
       await projectsAPI.deleteSector(projectId, sectorId);
+      
+      // Update local state without reloading
+      setSectors(prevSectors => prevSectors.filter(sector => sector.sector_id !== sectorId));
+      setExpandedSectors(prev => {
+        const { [sectorId]: _, ...rest } = prev;
+        return rest;
+      });
+      
       toast.success('Setor deletado!');
-      loadProject();
     } catch (error) {
       toast.error('Erro ao deletar setor');
     }
@@ -253,8 +260,21 @@ const AdminProjectDetail = () => {
     
     try {
       await projectsAPI.deleteProcess(projectId, sectorId, processId);
+      
+      // Update local state without reloading
+      setSectors(prevSectors => {
+        return prevSectors.map(sector => {
+          if (sector.sector_id === sectorId) {
+            return {
+              ...sector,
+              processes: sector.processes.filter(process => process.process_id !== processId)
+            };
+          }
+          return sector;
+        });
+      });
+      
       toast.success('Processo deletado!');
-      loadProject();
     } catch (error) {
       toast.error('Erro ao deletar processo');
     }
@@ -265,8 +285,29 @@ const AdminProjectDetail = () => {
     
     try {
       await projectsAPI.deleteStep(projectId, sectorId, processId, stepId);
+      
+      // Update local state without reloading
+      setSectors(prevSectors => {
+        return prevSectors.map(sector => {
+          if (sector.sector_id === sectorId) {
+            return {
+              ...sector,
+              processes: sector.processes.map(process => {
+                if (process.process_id === processId) {
+                  return {
+                    ...process,
+                    steps: process.steps.filter(step => step.step_id !== stepId)
+                  };
+                }
+                return process;
+              })
+            };
+          }
+          return sector;
+        });
+      });
+      
       toast.success('Fase deletada!');
-      loadProject();
     } catch (error) {
       toast.error('Erro ao deletar fase');
     }
@@ -276,9 +317,12 @@ const AdminProjectDetail = () => {
     const file = e.target.files[0];
     if (file) {
       try {
-        await projectsAPI.uploadFile(projectId, file);
+        const response = await projectsAPI.uploadFile(projectId, file);
+        
+        // Update local state without reloading
+        setFiles(prevFiles => [...prevFiles, response.data]);
+        
         toast.success('Arquivo enviado!');
-        loadProject();
       } catch (error) {
         toast.error('Erro ao enviar arquivo');
       }
@@ -290,8 +334,11 @@ const AdminProjectDetail = () => {
 
     try {
       await projectsAPI.deleteFile(fileId);
+      
+      // Update local state without reloading
+      setFiles(prevFiles => prevFiles.filter(file => file.file_id !== fileId));
+      
       toast.success('Arquivo deletado!');
-      loadProject();
     } catch (error) {
       toast.error('Erro ao deletar arquivo');
     }

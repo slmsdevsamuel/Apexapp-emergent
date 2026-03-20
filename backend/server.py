@@ -1757,12 +1757,15 @@ async def upload_file(
         file_id=file_id,
         project_id=project_id,
         filename=file.filename,
-        file_path=str(file_path),
+        file_path=f"/api/files/download/{safe_filename}",
         file_size=file_path.stat().st_size,
         uploaded_at=datetime.now(timezone.utc)
     )
     
-    await db.files.insert_one(file_doc.model_dump())
+    await db.files.insert_one({
+        **file_doc.model_dump(),
+        "local_path": str(file_path)  # Keep local path for deletion
+    })
     
     # Notify client
     project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
@@ -1806,8 +1809,17 @@ async def delete_file(file_id: str, user: User = Depends(get_current_user)):
     if not file_doc:
         raise HTTPException(status_code=404, detail="File not found")
     
-    # Delete physical file
-    file_path = Path(file_doc["file_path"])
+    # Delete physical file - use local_path if available (new format), otherwise extract from file_path
+    local_path = file_doc.get("local_path")
+    if not local_path:
+        # Fallback for old format: file_path might be the full local path
+        local_path = file_doc.get("file_path", "")
+        if not local_path.startswith("/app"):
+            # It's a URL, extract filename and construct path
+            filename = local_path.split("/")[-1]
+            local_path = str(UPLOAD_DIR / filename)
+    
+    file_path = Path(local_path)
     if file_path.exists():
         file_path.unlink()
     
