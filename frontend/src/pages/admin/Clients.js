@@ -305,6 +305,9 @@ const AdminClients = () => {
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-4">
                     <Avatar className="w-12 h-12">
+                      {client.logo_url ? (
+                        <AvatarImage src={client.logo_url} />
+                      ) : null}
                       <AvatarFallback className="bg-blue-100 text-blue-600">
                         {client.name?.charAt(0)?.toUpperCase()}
                       </AvatarFallback>

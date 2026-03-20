@@ -485,6 +485,92 @@ async def upload_logo(
     
     return {"logo_url": f"/api/files/download/{filename}"}
 
+# Client self-update profile
+class ClientSelfProfileUpdate(BaseModel):
+    pharmacy_name: Optional[str] = None
+    address: Optional[str] = None
+    whatsapp: Optional[str] = None
+    description: Optional[str] = None
+    name: Optional[str] = None  # User name
+
+@api_router.put("/client-profile/me")
+async def update_my_profile(
+    update_data: ClientSelfProfileUpdate,
+    user: User = Depends(get_current_user)
+):
+    """Client updates their own profile"""
+    if user.role != "client":
+        raise HTTPException(status_code=403, detail="Only clients can update their profile")
+    
+    # Update user name if provided
+    if update_data.name:
+        await db.users.update_one(
+            {"user_id": user.user_id},
+            {"$set": {"name": update_data.name}}
+        )
+    
+    # Update client profile
+    profile_update = {}
+    if update_data.pharmacy_name is not None:
+        profile_update["pharmacy_name"] = update_data.pharmacy_name
+    if update_data.address is not None:
+        profile_update["address"] = update_data.address
+    if update_data.whatsapp is not None:
+        profile_update["whatsapp"] = update_data.whatsapp
+    if update_data.description is not None:
+        profile_update["description"] = update_data.description
+    
+    if profile_update:
+        await db.client_profiles.update_one(
+            {"user_id": user.user_id},
+            {"$set": profile_update}
+        )
+    
+    # Return updated data
+    updated_user = await db.users.find_one({"user_id": user.user_id}, {"_id": 0, "password_hash": 0})
+    updated_profile = await db.client_profiles.find_one({"user_id": user.user_id}, {"_id": 0})
+    
+    return {
+        "user": User(**updated_user) if updated_user else None,
+        "profile": ClientProfile(**updated_profile) if updated_profile else None
+    }
+
+# Client change password
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+@api_router.post("/client-profile/change-password")
+async def change_my_password(
+    password_data: ChangePasswordRequest,
+    user: User = Depends(get_current_user)
+):
+    """Client changes their own password"""
+    if user.role != "client":
+        raise HTTPException(status_code=403, detail="Only clients can use this endpoint")
+    
+    # Get current user with password hash
+    user_doc = await db.users.find_one({"user_id": user.user_id})
+    if not user_doc:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Verify current password
+    if not pwd_context.verify(password_data.current_password, user_doc["password_hash"]):
+        raise HTTPException(status_code=400, detail="Senha atual incorreta")
+    
+    # Validate new password
+    if len(password_data.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Nova senha deve ter pelo menos 6 caracteres")
+    
+    # Update password
+    new_hash = pwd_context.hash(password_data.new_password)
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"password_hash": new_hash}}
+    )
+    
+    return {"message": "Senha alterada com sucesso"}
+
 # ===== CLIENT MANAGEMENT (ADMIN) =====
 
 @api_router.get("/admins")
@@ -549,6 +635,13 @@ async def get_clients(user: User = Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="Admin only")
     
     users = await db.users.find({"role": "client"}, {"_id": 0, "password_hash": 0}).to_list(1000)
+    
+    # Enrich with profile data (logo_url)
+    for user_doc in users:
+        profile = await db.client_profiles.find_one({"user_id": user_doc["user_id"]}, {"_id": 0, "logo_url": 1})
+        if profile and profile.get("logo_url"):
+            user_doc["logo_url"] = profile["logo_url"]
+    
     return users
 
 @api_router.post("/clients")
@@ -1266,6 +1359,8 @@ async def import_sectors_template(project_id: str, user: User = Depends(get_curr
 class SectorCreate(BaseModel):
     sector_type: str
     name: str
+    icon_url: Optional[str] = None
+    color: Optional[str] = None  # hex color like "#ff6b6b"
 
 @api_router.post("/projects/{project_id}/sectors")
 async def create_sector(project_id: str, sector_data: SectorCreate, user: User = Depends(get_current_user)):
@@ -1287,6 +1382,8 @@ async def create_sector(project_id: str, sector_data: SectorCreate, user: User =
         "project_id": project_id,
         "sector_type": sector_data.sector_type,
         "name": sector_data.name,
+        "icon_url": sector_data.icon_url,
+        "color": sector_data.color,
         "order": max_order + 1,
         "processes": [],
         "created_at": datetime.now(timezone.utc).isoformat()
@@ -1296,6 +1393,29 @@ async def create_sector(project_id: str, sector_data: SectorCreate, user: User =
     sector.pop('_id', None)
     
     return sector
+
+@api_router.post("/sectors/upload-icon")
+async def upload_sector_icon(
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user)
+):
+    """Upload a custom icon for a sector"""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    
+    # Validate file type
+    allowed_types = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp']
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="File type not allowed. Use PNG, JPG, SVG or WebP")
+    
+    # Save file
+    filename = f"sector_icon_{uuid.uuid4().hex[:12]}_{file.filename}"
+    file_path = UPLOAD_DIR / filename
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    return {"icon_url": f"/api/files/download/{filename}"}
 
 @api_router.delete("/projects/{project_id}/sectors/{sector_id}")
 async def delete_sector(project_id: str, sector_id: str, user: User = Depends(get_current_user)):
@@ -1746,7 +1866,6 @@ async def upload_file(
     
     # Save file
     file_id = uuid.uuid4().hex[:12]
-    file_ext = Path(file.filename).suffix
     safe_filename = f"{file_id}_{file.filename}"
     file_path = UPLOAD_DIR / safe_filename
     

@@ -17,6 +17,7 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [clientProfile, setClientProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
 
@@ -29,13 +30,31 @@ export const AuthProvider = ({ children }) => {
         },
       });
       setUser(response.data);
+      
+      // Load client profile if user is a client
+      if (response.data?.role === 'client') {
+        try {
+          const profileRes = await axios.get(`${API_URL}/client-profile/me`, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+          });
+          setClientProfile(profileRes.data);
+        } catch (err) {
+          // Profile might not exist yet
+          setClientProfile(null);
+        }
+      }
     } catch (error) {
       setUser(null);
+      setClientProfile(null);
       localStorage.removeItem('token');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const refreshUser = useCallback(async () => {
+    await checkAuth();
+  }, [checkAuth]);
 
   useEffect(() => {
     // CRITICAL: If returning from OAuth callback, skip the /me check.
@@ -54,6 +73,19 @@ export const AuthProvider = ({ children }) => {
     });
     setUser(response.data.user);
     localStorage.setItem('token', response.data.token);
+    
+    // Load client profile after login if client
+    if (response.data.user?.role === 'client') {
+      try {
+        const profileRes = await axios.get(`${API_URL}/client-profile/me`, {
+          headers: { Authorization: `Bearer ${response.data.token}` },
+        });
+        setClientProfile(profileRes.data);
+      } catch (err) {
+        setClientProfile(null);
+      }
+    }
+    
     return response.data;
   };
 
@@ -76,17 +108,21 @@ export const AuthProvider = ({ children }) => {
       console.error('Logout error:', error);
     }
     setUser(null);
+    setClientProfile(null);
     localStorage.removeItem('token');
   };
 
   const value = {
     user,
     setUser,
+    clientProfile,
+    setClientProfile,
     login,
     register,
     logout,
     loading,
     checkAuth,
+    refreshUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

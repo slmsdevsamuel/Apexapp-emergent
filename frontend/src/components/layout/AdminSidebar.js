@@ -75,7 +75,7 @@ export const AdminSidebar = () => {
       <div className="p-4 border-t border-slate-800">
         <div className="flex items-center gap-3 mb-3">
           <Avatar className="w-10 h-10">
-            <AvatarImage src={user?.picture} />
+            <AvatarImage src={user?.photo_url || user?.picture} />
             <AvatarFallback className="bg-emerald-500">
               {user?.name?.charAt(0)?.toUpperCase()}
             </AvatarFallback>

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { ClientProfileModal } from '@/components/ClientProfileModal';
 
 // Client Menu Items
 const clientMenuItems = [
@@ -38,10 +39,10 @@ const adminMenuItems = [
 ];
 
 // Mobile Sidebar Component
-export const MobileSidebar = ({ isOpen, onClose, isAdmin = false }) => {
+export const MobileSidebar = ({ isOpen, onClose, isAdmin = false, onOpenProfile }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, clientProfile, logout } = useAuth();
 
   const menuItems = isAdmin ? adminMenuItems : clientMenuItems;
   const loginPath = isAdmin ? '/admin/login' : '/client/login';
@@ -122,18 +123,42 @@ export const MobileSidebar = ({ isOpen, onClose, isAdmin = false }) => {
 
         {/* User Section */}
         <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-slate-800 bg-slate-900">
-          <div className="flex items-center gap-3 mb-3">
-            <Avatar className="w-10 h-10">
-              <AvatarImage src={user?.picture} />
-              <AvatarFallback className="bg-emerald-500">
-                {user?.name?.charAt(0)?.toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-white truncate">{user?.name}</p>
-              <p className="text-xs text-slate-400">{roleLabel}</p>
+          {!isAdmin && onOpenProfile ? (
+            <button
+              onClick={() => {
+                onClose();
+                onOpenProfile();
+              }}
+              className="w-full flex items-center gap-3 mb-3 p-2 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+            >
+              <Avatar className="w-10 h-10">
+                <AvatarImage src={clientProfile?.logo_url || user?.picture} />
+                <AvatarFallback className="bg-emerald-500">
+                  {user?.name?.charAt(0)?.toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex-1 min-w-0 text-left">
+                <p className="text-sm font-medium text-white truncate">{user?.name}</p>
+                <p className="text-xs text-slate-400 flex items-center gap-1">
+                  <Settings className="w-3 h-3" />
+                  Editar Perfil
+                </p>
+              </div>
+            </button>
+          ) : (
+            <div className="flex items-center gap-3 mb-3">
+              <Avatar className="w-10 h-10">
+                <AvatarImage src={user?.photo_url || user?.picture} />
+                <AvatarFallback className="bg-emerald-500">
+                  {user?.name?.charAt(0)?.toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-white truncate">{user?.name}</p>
+                <p className="text-xs text-slate-400">{roleLabel}</p>
+              </div>
             </div>
-          </div>
+          )}
           <Button
             onClick={handleLogout}
             variant="ghost"
@@ -153,6 +178,7 @@ export const MobileSidebar = ({ isOpen, onClose, isAdmin = false }) => {
 // Client Bottom Navigation
 export const ClientMobileBottomNav = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -236,6 +262,13 @@ export const ClientMobileBottomNav = () => {
         isOpen={sidebarOpen} 
         onClose={() => setSidebarOpen(false)} 
         isAdmin={false}
+        onOpenProfile={() => setProfileModalOpen(true)}
+      />
+
+      {/* Profile Modal */}
+      <ClientProfileModal 
+        open={profileModalOpen} 
+        onOpenChange={setProfileModalOpen} 
       />
     </>
   );

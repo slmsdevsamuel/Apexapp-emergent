@@ -31,6 +31,11 @@ export const authAPI = {
 export const profileAPI = {
   create: (data) => api.post('/client-profile', data),
   getMe: () => api.get('/client-profile/me'),
+  updateMe: (data) => api.put('/client-profile/me', data),
+  changePassword: (currentPassword, newPassword) => api.post('/client-profile/change-password', {
+    current_password: currentPassword,
+    new_password: newPassword
+  }),
   uploadLogo: (file) => {
     const formData = new FormData();
     formData.append('file', file);
@@ -88,6 +93,11 @@ export const projectsAPI = {
     api.delete(`/projects/${projectId}/sectors/${sectorId}/processes/${processId}`),
   deleteStep: (projectId, sectorId, processId, stepId) => 
     api.delete(`/projects/${projectId}/sectors/${sectorId}/processes/${processId}/steps/${stepId}`),
+  uploadSectorIcon: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/sectors/upload-icon', formData);
+  },
 };
 
 // Project Template
