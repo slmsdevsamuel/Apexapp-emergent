@@ -104,8 +104,34 @@ const AdminProjectDetail = () => {
   const handleUpdateStepStatus = async (sectorId, processId, stepId, newStatus) => {
     try {
       await projectsAPI.updateStepStatus(projectId, sectorId, processId, stepId, newStatus);
+      
+      // Update local state without reloading the page
+      setSectors(prevSectors => {
+        return prevSectors.map(sector => {
+          if (sector.sector_id === sectorId) {
+            return {
+              ...sector,
+              processes: sector.processes.map(process => {
+                if (process.process_id === processId) {
+                  return {
+                    ...process,
+                    steps: process.steps.map(step => {
+                      if (step.step_id === stepId) {
+                        return { ...step, status: newStatus };
+                      }
+                      return step;
+                    })
+                  };
+                }
+                return process;
+              })
+            };
+          }
+          return sector;
+        });
+      });
+      
       toast.success('Status atualizado!');
-      loadProject();
     } catch (error) {
       toast.error('Erro ao atualizar status');
     }

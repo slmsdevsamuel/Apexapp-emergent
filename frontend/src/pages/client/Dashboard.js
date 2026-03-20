@@ -48,7 +48,7 @@ const ClientDashboard = () => {
     loadData();
   }, []);
 
-  const loadData = async () => {
+  const loadData = async (preserveExpansion = false) => {
     try {
       const [profileRes, projectsRes] = await Promise.all([
         profileAPI.getMe(),
@@ -71,10 +71,12 @@ const ClientDashboard = () => {
           const sectorsRes = await projectsAPI.getSectors(proj.project_id);
           if (sectorsRes.data && sectorsRes.data.length > 0) {
             setSectors(sectorsRes.data);
-            // Auto-expand all sectors
-            const expanded = {};
-            sectorsRes.data.forEach(s => { expanded[s.sector_id] = true; });
-            setExpandedSectors(expanded);
+            // Only auto-expand if not preserving expansion state
+            if (!preserveExpansion || Object.keys(expandedSectors).length === 0) {
+              const expanded = {};
+              sectorsRes.data.forEach(s => { expanded[s.sector_id] = true; });
+              setExpandedSectors(expanded);
+            }
           }
         } catch (e) {
           // Sectors not available, try legacy phases
@@ -156,7 +158,7 @@ const ClientDashboard = () => {
             </h1>
             <p className="text-slate-600">Acompanhe o progresso do seu projeto</p>
           </div>
-          <Button variant="outline" size="sm" onClick={loadData} data-testid="refresh-button">
+          <Button variant="outline" size="sm" onClick={() => loadData(true)} data-testid="refresh-button">
             <RefreshCw className="w-4 h-4 mr-2" />
             Atualizar
           </Button>
